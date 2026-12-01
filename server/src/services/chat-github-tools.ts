@@ -500,3 +500,40 @@ export async function githubGuestBotConnectionForSession(
   // A run without its own GitHub request inherits any sponsored request on this task.
   return sponsoredSource.connectionId;
 }
+
+/** Connections a sponsored run may use besides its bot's own tools, as the bot's configuration lists them. */
+export async function githubGuestToolConnectionIds(
+  db: Db,
+  companyId: string,
+  botConnectionId: string,
+): Promise<Set<string>> {
+  const rows = await db
+    .select({ configuration: chatGitHubConfigurations.configuration })
+    .from(chatEndpoints)
+    .innerJoin(
+      chatGitHubConfigurations,
+      eq(chatGitHubConfigurations.endpointId, chatEndpoints.id),
+    )
+    .where(
+      and(
+        eq(chatEndpoints.companyId, companyId),
+        eq(chatEndpoints.connectionId, botConnectionId),
+        eq(chatEndpoints.provider, "github"),
+      ),
+    );
+  return new Set(
+    rows.flatMap((row) => row.configuration.guestToolConnectionIds ?? []),
+  );
+}
+
+/** A sponsored run keeps its bot's governed tools and the connections its bot lists; profiles and policies still decide each call. */
+export function guestRunMayUseTool(
+  tool: Pick<ToolGatewayDescriptor, "connectionId" | "providerType">,
+  botConnectionId: string,
+  allowedConnectionIds: ReadonlySet<string>,
+): boolean {
+  if (!tool.connectionId) return true;
+  if (tool.connectionId === botConnectionId)
+    return tool.providerType === "paperclip_github_chat";
+  return allowedConnectionIds.has(tool.connectionId);
+}
