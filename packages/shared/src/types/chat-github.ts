@@ -62,7 +62,7 @@ export interface GitHubChatConfiguration {
   reviewedAuthors?: GitHubReviewedAuthor[];
   /** Every run of the assigned agent uses this bot's read-only App token for git and gh, never a person's, the host's or its own token. */
   agentReadOnlyGitHub?: boolean;
-  /** Tool connections that guest and reviewed-author runs may use besides this bot's own tools. List only read-only connections; profiles and policies still decide each call. */
+  /** Tool connections that guest and reviewed-author runs may use besides this bot's own tools. Only shared and per-agent connections count; personal and GitHub connections are ignored. Profiles and policies still decide each call. */
   guestToolConnectionIds?: string[];
   defaults: GitHubReviewPolicy;
   /** Keys are stable GitHub repository IDs; labels never grant access. */
