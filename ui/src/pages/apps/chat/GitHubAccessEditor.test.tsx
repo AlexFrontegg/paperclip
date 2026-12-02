@@ -10,7 +10,7 @@ import {
 } from "@paperclipai/shared";
 import { GitHubAccessEditor } from "./GitHubBotConfiguration";
 
-const mocks = vi.hoisted(() => ({ lookup: vi.fn(), listPrincipals: vi.fn() }));
+const mocks = vi.hoisted(() => ({ lookup: vi.fn(), listPrincipals: vi.fn(), listConnections: vi.fn() }));
 vi.mock("@/api/access", () => ({
   accessApi: { listMembers: async () => ({ members: [] }) },
 }));
@@ -18,6 +18,7 @@ vi.mock("@/api/chatEndpoints", () => ({
   chatEndpointsApi: { listPrincipals: mocks.listPrincipals, revokeLink: vi.fn() },
 }));
 vi.mock("@/api/githubChat", () => ({ githubChatApi: { lookup: mocks.lookup } }));
+vi.mock("@/api/tools", () => ({ toolsApi: { listConnections: mocks.listConnections } }));
 vi.mock("@/context/CompanyContext", () => ({ useOptionalCompany: () => null }));
 vi.mock("@/lib/router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
@@ -47,6 +48,7 @@ describe("GitHubAccessEditor reviewed authors", () => {
     onChange = vi.fn<(configuration: GitHubChatConfiguration) => void>();
     mocks.lookup.mockResolvedValue({ githubUserId: "91", login: "teammate" });
     mocks.listPrincipals.mockResolvedValue([]);
+    mocks.listConnections.mockResolvedValue({ connections: [] });
   });
 
   afterEach(() => {
@@ -160,6 +162,48 @@ describe("GitHubAccessEditor reviewed authors", () => {
     expect(onChange).toHaveBeenLastCalledWith({
       ...baseConfiguration,
       agentReadOnlyGitHub: true,
+    });
+  });
+
+  function connection(name: string, overrides: Record<string, unknown> = {}) {
+    return { id: `${name}-id`, name, enabled: true, status: "active", connectionPurpose: "tool",
+      credentialPolicy: "shared", config: {}, transportConfig: {}, ...overrides };
+  }
+
+  it("offers only connections that never use a person's credentials for guest runs", async () => {
+    mocks.listConnections.mockResolvedValue({ connections: [
+      connection("Code graph"),
+      connection("Agent account", { credentialPolicy: "per_agent" }),
+      connection("Personal account", { credentialPolicy: "per_user" }),
+      connection("Personal with fallback", { credentialPolicy: "per_user_with_fallback" }),
+      connection("GitHub", { config: { sourceTemplateKey: "github" } }),
+      connection("Bot channel", { connectionPurpose: "channel" }),
+      connection("Archived", { status: "archived" }),
+    ] });
+    render(baseConfiguration);
+    await settle();
+    const section = container.querySelector('[aria-label="Connections for guest runs"]')!;
+    const offered = [...section.querySelectorAll('[role="switch"]')].map((node) => node.getAttribute("aria-label"));
+    expect(offered).toEqual(["Code graph", "Agent account"]);
+    flushSync(() => section.querySelector<HTMLButtonElement>('[aria-label="Code graph"]')!.click());
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...baseConfiguration,
+      guestToolConnectionIds: ["Code graph-id"],
+    });
+  });
+
+  it("removes listed connections that guest runs ignore", async () => {
+    mocks.listConnections.mockResolvedValue({ connections: [
+      connection("Code graph"),
+      connection("Personal account", { credentialPolicy: "per_user" }),
+    ] });
+    render({ ...baseConfiguration, guestToolConnectionIds: ["Code graph-id", "Personal account-id", "deleted-id"] });
+    await settle();
+    expect(container.textContent).toContain("2 listed connections are ignored");
+    await click("Remove");
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...baseConfiguration,
+      guestToolConnectionIds: ["Code graph-id"],
     });
   });
 });

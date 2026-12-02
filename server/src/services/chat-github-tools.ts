@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { githubReviewAssessmentSchema } from "@paperclipai/shared";
+import { githubReviewAssessmentSchema, isGuestToolConnectionAllowed } from "@paperclipai/shared";
 import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   chatDeliveries,
@@ -501,18 +501,6 @@ export async function githubGuestBotConnectionForSession(
   return sponsoredSource.connectionId;
 }
 
-function usesNoPersonCredentials(
-  connection: Pick<typeof toolConnections.$inferSelect, "credentialPolicy" | "config" | "transportConfig">,
-): boolean {
-  const githubConnection =
-    connection.config.sourceTemplateKey === "github" ||
-    connection.transportConfig.sourceTemplateKey === "github";
-  return (
-    !githubConnection &&
-    (connection.credentialPolicy === "shared" || connection.credentialPolicy === "per_agent")
-  );
-}
-
 /** Connections a sponsored run may use besides its bot's own tools: the ones the bot lists that never use a person's credentials. */
 export async function githubGuestToolConnectionIds(
   db: Db,
@@ -552,7 +540,7 @@ export async function githubGuestToolConnectionIds(
       ),
     );
   return new Set(
-    listedConnections.filter(usesNoPersonCredentials).map((connection) => connection.id),
+    listedConnections.filter(isGuestToolConnectionAllowed).map((connection) => connection.id),
   );
 }
 
