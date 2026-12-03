@@ -20,6 +20,8 @@ test("active workflows are repository-owned and verification receives no externa
   }
   for (const source of [ci, pr]) assert.doesNotMatch(source, /secrets\.|pull_request_target|contents: write|packages: write/);
   assert.doesNotMatch(pr, /^\s+branches:/m, "stacked pull requests must get CI too");
+  assert.match(ci, /node \.github\/scripts\/frontegg-migration-order\.mjs /);
+  assert.doesNotMatch(ci, /check-pr-migration-order\.mjs/, "upstream's compatibility check fails every sync");
   assert.match(pr, /if: \$\{\{ !github\.event\.pull_request\.draft \}\}\n\s+uses: \.\/\.github\/workflows\/ci.yml/);
 });
 
