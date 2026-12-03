@@ -9,6 +9,7 @@ import { notifyNativeStatusReassessment } from "./native-status-reassessment-not
 import { notifyUnsafeWorkspaceExportRecovery } from "./unsafe-workspace-export-notifications.js";
 import { notifyChatResponseAvailability } from "./chat-response-availability.js";
 import { notifyChatInboundWakeNotices } from "./chat-inbound-wake-notice-notifications.js";
+import { EXTERNAL_CHAT_MESSAGE_WAKE_REASON } from "./queued-comment-delivery.js";
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
@@ -23,7 +24,6 @@ import {
 } from "@paperclipai/db";
 import {
   CHAT_PROVIDERS,
-  EXTERNAL_CHAT_MESSAGE_WAKE_REASON,
   ISSUE_STATUSES,
   type IssueStatus,
   type IssueTreeControlMode,

@@ -16,7 +16,6 @@ import { GitHubSponsorSelect } from "./GitHubSponsorSelect";
 import { chatEndpointsApi } from "@/api/chatEndpoints";
 import { githubChatApi } from "@/api/githubChat";
 import { toolsApi } from "@/api/tools";
-import { queryKeys } from "@/lib/queryKeys";
 import { useOptionalCompany } from "@/context/CompanyContext";
 import { Button } from "@/components/ui/button";
 import {

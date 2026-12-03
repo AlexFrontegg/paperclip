@@ -43,7 +43,7 @@ import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
-import { EXTERNAL_CHAT_MESSAGE_WAKE_REASON } from "@paperclipai/shared";
+import { EXTERNAL_CHAT_MESSAGE_WAKE_REASON } from "../services/queued-comment-delivery.js";
 import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 import { heartbeatService } from "../services/heartbeat.ts";
 import { runningProcesses } from "../adapters/index.ts";

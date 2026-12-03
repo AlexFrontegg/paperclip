@@ -63,7 +63,7 @@ Branch `ports/github-bot` holds the first upstream-layout ports of the four GitH
 ## Chat messages wake blocked tasks
 
 A message in a connected chat conversation (Slack and the other chat providers) wakes a task that is blocked or paused, as a comment does. Upstream issues #15040 and #15974. A paused tree admits only a message that a linked person wrote; a guest's message, a bot's message and an automatic GitHub event stay held (`isPersonChatMessage`).
-- Hook points: since v2026.1202.0 upstream wakes the task itself (`EXTERNAL_CHAT_MESSAGE_WAKE_REASON` in `server/src/services/queued-comment-delivery.ts`, used by `chat-channels/inbound/wakeups.ts`). The fork keeps the paused-tree rule: the same reason string from `packages/shared/src/types/chat-channels.ts` is listed in the interaction wake reasons of `server/src/services/issue-tree-control.ts`, which also matches the chat wake's `wakeCommentId` and admits only `isPersonChatMessage`.
+- Hook points: since v2026.1202.0 upstream wakes the task itself (`EXTERNAL_CHAT_MESSAGE_WAKE_REASON` in `server/src/services/queued-comment-delivery.ts`, used by `chat-channels/inbound/wakeups.ts`). The fork keeps the paused-tree rule: `server/src/services/issue-tree-control.ts` imports that constant and lists it in its interaction wake reasons, which also matches the chat wake's `wakeCommentId` and admits only `isPersonChatMessage`.
 - Proving test: `server/src/__tests__/heartbeat-dependency-scheduling.test.ts`.
 
 ## Linear-time scan of long base64 blobs
