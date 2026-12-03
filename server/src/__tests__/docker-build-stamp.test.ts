@@ -27,6 +27,7 @@ const workflow = readFileSync(path.join(repoRoot, ".github", "workflows", "publi
 const previewWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "release.yml"), "utf8");
 const mergeGroupWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "docker-merge-group.yml"), "utf8");
 const appCheckWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "docker-app-check.yml"), "utf8");
+const upstreamStandardWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "docker.yml"), "utf8");
 
 /**
  * Return the text of the Dockerfile stage that starts at the named target.
@@ -177,7 +178,7 @@ describe("Application image Runner", () => {
       expect(source, name).not.toMatch(/PAPERCLIP_RUNNER_(?:SOURCE_REVISION|IMAGE_PUBLICATION)/);
       if (name !== "standard") expect(source, name).not.toMatch(/runner-artifacts|build-contexts?\b/);
     }
-    expect(workflow.match(/runner-artifacts|build-contexts?\b/g)).toEqual(["runner-artifacts", "build-contexts"]);
+    expect(upstreamStandardWorkflow.match(/runner-artifacts|build-contexts?\b/g)).toEqual(["runner-artifacts", "build-contexts"]);
   });
 });
 

@@ -1226,7 +1226,7 @@ describe("AgentConfigForm environment selector", () => {
     const dirty = vi.fn();
     const result = await renderForm([], {}, { content: "configuration", onDirtyChange: dirty });
     roots.push(result.root);
-    const toggle = result.container.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    const toggle = result.container.querySelector<HTMLButtonElement>('[data-config-section="run-policy"] [role="switch"]')!;
     expect(toggle).toBeTruthy();
     await act(async () => toggle.click());
     await flushReact();

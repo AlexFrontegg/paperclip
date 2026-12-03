@@ -257,6 +257,7 @@ export function createOAuthGrantRefresh(db: Db, { now, store, leases, currentClo
     const forceRefresh =
       input.forceRefresh === true ||
       (clientCredentials &&
+        !usesClientCredentials(connection) &&
         !initialGrant.credentialSecretRefs.some(
           (ref) => ref.configPath === "oauth.access_token",
         ));

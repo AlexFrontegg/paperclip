@@ -424,7 +424,8 @@ export function createToolCatalogDiscovery(db: Db, { now, audit, secrets, creden
       // The operator chose the token URL, so a challenge must not replace it.
       if (
         response.status === 401 &&
-        usesOAuthClientCredentials(oauthConfig(connection))
+        usesOAuthClientCredentials(oauthConfig(connection)) &&
+        !usesClientCredentials(connection)
       ) {
         throw unprocessable(
           "The app rejected the access token from the token URL. Check the scope and audience.",

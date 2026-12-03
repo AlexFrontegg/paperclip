@@ -370,7 +370,6 @@ async function principalAuthorized(
   endpoint: AuthorizationEndpoint,
   principalId: string,
   lockMode: AuthorizationLockMode = "blocking",
-  githubConversationId: string | null = null,
 ): Promise<boolean> {
   if (lockMode === "blocking") {
     await tx.execute(
@@ -458,11 +457,17 @@ async function principalAuthorized(
       ? Boolean(link.userId && (await activeMember(link.userId)))
       : endpoint.allowUnlinkedPeople &&
         (endpoint.sponsorUserId ? await activeMember(endpoint.sponsorUserId) : true);
-  if (allowed || endpoint.provider !== "github" || !githubConversationId) return allowed;
-  // GitHub reviewed authors are admitted per pull request conversation by the bot configuration.
-  return (
-    await githubReviewedAuthorCommentAdmission(tx, endpoint, principalId, githubConversationId)
-  )?.allowed === true;
+  return allowed;
+}
+
+/** GitHub reviewed authors are admitted per pull request conversation by the bot configuration. */
+async function reviewedAuthorAuthorized(
+  tx: Db,
+  endpoint: AuthorizationEndpoint,
+  principalId: string,
+  githubConversationId: string,
+): Promise<boolean> {
+  return (await githubReviewedAuthorCommentAdmission(tx, endpoint, principalId, githubConversationId))?.allowed === true;
 }
 
 const boundRunLinkFields = {
@@ -615,7 +620,8 @@ async function boundRunAuthorizationRequest(
 
 type BoundRunPolicyReads = {
   resource: (endpoint: AuthorizationEndpoint, resourceId: string) => Promise<AuthorizationResource | null>;
-  principal: (endpoint: AuthorizationEndpoint, principalId: string, githubConversationId?: string | null) => Promise<boolean>;
+  principal: (endpoint: AuthorizationEndpoint, principalId: string) => Promise<boolean>;
+  reviewedAuthor: (endpoint: AuthorizationEndpoint, principalId: string, githubConversationId: string) => Promise<boolean>;
 };
 
 function boundRunPolicyReads(
@@ -647,8 +653,9 @@ function boundRunPolicyReads(
               .then((rows) => rows[0] ?? null)
           : query.for("update").then((rows) => rows[0] ?? null);
     },
-    principal: (endpoint, principalId, githubConversationId) =>
-      principalAuthorized(tx, endpoint, principalId, lockMode, githubConversationId),
+    principal: (endpoint, principalId) => principalAuthorized(tx, endpoint, principalId, lockMode),
+    reviewedAuthor: (endpoint, principalId, githubConversationId) =>
+      reviewedAuthorAuthorized(tx, endpoint, principalId, githubConversationId),
   };
 }
 
@@ -657,6 +664,7 @@ function boundRunPolicyReads(
 function sharedBoundRunPolicyReads(reads: BoundRunPolicyReads): BoundRunPolicyReads {
   const resources = new Map<string, Promise<AuthorizationResource | null>>();
   const principals = new Map<string, Promise<boolean>>();
+  const reviewedAuthors = new Map<string, Promise<boolean>>();
   const once = <T>(cache: Map<string, Promise<T>>, key: string, read: () => Promise<T>) => {
     let value = cache.get(key);
     if (!value) {
@@ -668,9 +676,11 @@ function sharedBoundRunPolicyReads(reads: BoundRunPolicyReads): BoundRunPolicyRe
   return {
     resource: (endpoint, resourceId) =>
       once(resources, `${endpoint.id}:${resourceId}`, () => reads.resource(endpoint, resourceId)),
-    principal: (endpoint, principalId, githubConversationId) =>
-      once(principals, `${endpoint.id}:${principalId}:${githubConversationId ?? ""}`,
-        () => reads.principal(endpoint, principalId, githubConversationId)),
+    principal: (endpoint, principalId) =>
+      once(principals, `${endpoint.id}:${principalId}`, () => reads.principal(endpoint, principalId)),
+    reviewedAuthor: (endpoint, principalId, githubConversationId) =>
+      once(reviewedAuthors, `${endpoint.id}:${principalId}:${githubConversationId}`,
+        () => reads.reviewedAuthor(endpoint, principalId, githubConversationId)),
   };
 }
 
@@ -704,7 +714,10 @@ async function authorizeBoundRunLinks(
     throw new Error("paperclip_runner_chat_attachment_destination_denied");
   }
   for (const principalId of new Set(links.map((row) => row.principalId!))) {
-    if (!(await reads.principal(endpoint, principalId, conversation.externalThreadId))) {
+    const allowed = (await reads.principal(endpoint, principalId))
+      || (endpoint.provider === "github" && Boolean(conversation.externalThreadId)
+        && (await reads.reviewedAuthor(endpoint, principalId, conversation.externalThreadId!)));
+    if (!allowed) {
       throw new Error("paperclip_runner_chat_attachment_principal_denied");
     }
   }
