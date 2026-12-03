@@ -479,6 +479,12 @@ describeEmbeddedPostgres("connectionIntentService", () => {
             auth: "api_key",
             purpose: "tool",
           }),
+          expect.objectContaining({
+            key: "own-oauth",
+            label: "Use your own GitHub App",
+            auth: "oauth",
+            purpose: "tool",
+          }),
         ],
       }),
     );
@@ -486,11 +492,6 @@ describeEmbeddedPostgres("connectionIntentService", () => {
     expect(copilot).toEqual(
       expect.objectContaining({
         methods: [
-          expect.objectContaining({
-            key: "own-oauth",
-            label: "Use your own GitHub App",
-            auth: "oauth",
-          }),
           expect.objectContaining({
             key: "copilot-token",
             purpose: "ai",

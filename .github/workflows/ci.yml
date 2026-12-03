@@ -58,8 +58,20 @@ jobs:
       - run: pnpm typecheck
       - name: Show free disk and memory before the server build
         run: df -h . && free -m
-      - run: pnpm typecheck:build-gaps
-      - run: pnpm build
+      # pnpm typecheck already checked every package. A checked server build peaks near 7 GB, more than this runner has.
+      - name: Build the server for the build-gap checks without checking it again
+        env:
+          PAPERCLIP_TSC_EMIT_ONLY: "1"
+        run: |
+          pnpm preflight:workspace-links
+          pnpm --filter @paperclipai/plugin-sdk ensure-build-deps
+          pnpm --filter @paperclipai/server build
+      - name: Type-check the packages whose build skips tsc
+        run: node scripts/run-typecheck-build-gaps.mjs
+      - name: Build every package without checking it again
+        env:
+          PAPERCLIP_TSC_EMIT_ONLY: "1"
+        run: pnpm build
       - name: Verify the bundled server starts
         run: |
           pnpm --filter @paperclipai/server build:runtime
