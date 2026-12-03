@@ -41,7 +41,7 @@ describe("public repository paid workflow security", () => {
   });
 
   it("keeps the manual hosted Linux image build credential-free and pins the authorized target", async () => {
-    const workflow = await readFile(path.join(repositoryRoot, ".github/workflows/docker-runner-check.yml"), "utf8");
+    const workflow = await readFile(path.join(repositoryRoot, ".github/archive/workflows/docker-runner-check.yml"), "utf8");
     const manual = workflow.slice(workflow.indexOf("  authorize_manual:"));
     expect(manual.match(/AWS_CI_TRUSTED_USER_IDS/gu)).toHaveLength(2);
     expect(manual.match(/test "\$REPOSITORY_ID" = 1170821064/gu)).toHaveLength(2);
@@ -146,7 +146,7 @@ describe("public repository paid workflow security", () => {
       expect(pnpmSetupStepIndexes, name).toHaveLength(trustedPnpmBootstraps[name as keyof typeof trustedPnpmBootstraps]);
       for (const pnpmSetupStepIndex of pnpmSetupStepIndexes) {
         const pnpmSetupStep = steps[pnpmSetupStepIndex]!;
-        const nodeBootstrapStep = steps[pnpmSetupStepIndex - 1]!;
+        const nodeBootstrapStep = steps.slice(0, pnpmSetupStepIndex).findLast(step => step.includes("uses: actions/setup-node@"))!;
         expect(nodeBootstrapStep, name).toContain("uses: actions/setup-node@");
         expect(nodeBootstrapStep, name).not.toContain("cache: pnpm");
 
@@ -704,6 +704,11 @@ describe("public repository paid workflow security", () => {
     expect(buildJob).toContain(
       "node packages/paperclip-runner/scripts/materialize-opencode-binary.mjs",
     );
+    // The source server imports the plugin SDK from generated output. Build,
+    // check and ship it once so a missing dist fails here, not in every cell.
+    expect(buildJob).toContain("node scripts/ensure-plugin-build-deps.mjs");
+    expect(buildJob).toMatch(/archive_paths=\(\n(?:\s+\S+\n)*?\s+packages\/plugins\/sdk\/dist\n/u);
+    expect(testJob).toContain("Campaign outputs lack $entry");
     expect(buildJob).toContain("runner-e2e-build-bundle.tar.gz.sha256");
     expect(buildJob).toContain("runner-e2e-provider-pack.tar.gz.sha256");
     expect(buildJob).toContain(
@@ -786,7 +791,7 @@ describe("public repository paid workflow security", () => {
 
   it("keeps reporting jobs on the committed lockfile without registry re-resolution", async () => {
     const workflow = await readFile(
-      path.join(repositoryRoot, ".github/workflows/runner-full-stack-e2e.yml"), "utf8",
+      path.join(repositoryRoot, ".github/archive/workflows/runner-full-stack-e2e.yml"), "utf8",
     );
     for (const jobName of ["report", "publish_history"]) {
       const job = workflow.split(`\n  ${jobName}:`)[1]!.split(/\n  [a-z_]+:/u)[0]!;
@@ -855,7 +860,7 @@ describe("public repository paid workflow security", () => {
   });
 
   it("keeps recurring reports private while preserving a content-free liveness receipt", async () => {
-    const workflow = await readFile(path.join(repositoryRoot, ".github/workflows/runner-full-stack-e2e.yml"), "utf8");
+    const workflow = await readFile(path.join(repositoryRoot, ".github/archive/workflows/runner-full-stack-e2e.yml"), "utf8");
     const paid = workflow.split("\n  test:")[1]!.split("\n  report:")[0]!;
     const manual = paid.split("\n  test_recurring:")[0]!;
     const recurring = paid.split("\n  test_recurring:")[1]!;
@@ -928,7 +933,7 @@ describe("public repository paid workflow security", () => {
   });
 
   it("does not restore dependency caches or run install scripts in OIDC-authorized jobs", async () => {
-    const workflow = await readFile(path.join(repositoryRoot, ".github/workflows/runner-full-stack-e2e.yml"), "utf8");
+    const workflow = await readFile(path.join(repositoryRoot, ".github/archive/workflows/runner-full-stack-e2e.yml"), "utf8");
     const jobs = workflow.split(/\n(?=  [a-z_]+:)/u);
     const paidSteps = workflow.split("steps: &paid_test_steps")[1]!.split("\n  test_recurring:")[0]!;
     const oidcJobs = jobs.filter(job => job.includes("id-token: write"));
@@ -951,7 +956,7 @@ describe("public repository paid workflow security", () => {
 });
 
 it("keeps dependency resolution and shared caches out of Runner protocol archive jobs", async () => {
-  const workflow = await readFile(path.join(repositoryRoot, ".github/workflows/runner-protocol-live-evals.yml"), "utf8");
+  const workflow = await readFile(path.join(repositoryRoot, ".github/archive/workflows/runner-protocol-live-evals.yml"), "utf8");
   const jobs = workflow.split(/\n(?=  [A-Za-z0-9_]+:)/u);
   const privileged = jobs.filter(job => job.includes("id-token: write"));
   expect(privileged.length).toBeGreaterThanOrEqual(4);
