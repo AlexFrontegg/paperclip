@@ -1236,6 +1236,39 @@ describe("AgentConfigForm environment selector", () => {
     expect(dirty).toHaveBeenLastCalledWith(false);
   });
 
+  async function toggleFallback(onDirtyChange: (dirty: boolean) => void, agentOverrides: Partial<Agent> = {}) {
+    const result = await renderForm([], agentOverrides, { content: "configuration", onDirtyChange });
+    roots.push(result.root);
+    const toggle = result.container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Switch when the usage limit is reached"]')!;
+    expect(toggle).toBeTruthy();
+    return async () => {
+      await act(async () => toggle.click());
+      await flushReact();
+    };
+  }
+
+  it("clears dirty state when the usage-limit fallback switch is turned on and off again", async () => {
+    const dirty = vi.fn();
+    const click = await toggleFallback(dirty);
+    await click();
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    await click();
+    expect(dirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it("keeps switching off a saved usage-limit fallback as a change, and clears it when switched back on", async () => {
+    const dirty = vi.fn();
+    const click = await toggleFallback(dirty, {
+      runtimeConfig: {
+        usageLimitFallback: { enabled: true, adapterType: "codex_local", adapterConfig: {}, switchBack: "on_reset", switchWhenUnavailable: true },
+      },
+    });
+    await click();
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    await click();
+    expect(dirty).toHaveBeenLastCalledWith(false);
+  });
+
   it.each([{}, { enabled: false, maxAttempts: 4, delayMs: 3000 }])("clears dirty state when continuation settings are restored (%j)", async saved => {
     const dirty = vi.fn();
     const result = await renderForm([], { runtimeConfig: { heartbeat: { maxTurnContinuation: saved } } }, { onDirtyChange: dirty });

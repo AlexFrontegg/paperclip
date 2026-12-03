@@ -1,7 +1,6 @@
 name: Frontegg PR
 on:
   pull_request:
-    branches: [deploy]
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read

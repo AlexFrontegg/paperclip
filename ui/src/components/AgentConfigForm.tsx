@@ -8,7 +8,7 @@ import { canQualifyRunnerEnvironment, qualifyRunnerEnvironment } from "../lib/qu
 import { aiRoutingHarness } from "@paperclipai/shared";
 import { AiConnectionField } from "./ai-connections/AiConnectionField";
 import { UsageLimitFallbackField } from "./UsageLimitFallbackField";
-import { aiConnectionBindingSchema, aiRuntimeConnectionBindingSchema, usageLimitFallbackConfigSchema } from "@paperclipai/shared";
+import { aiConnectionBindingSchema, aiRuntimeConnectionBindingSchema, usageLimitFallbackConfigSchema, type UsageLimitFallbackConfig } from "@paperclipai/shared";
 import { testAgentSetup } from "@/lib/test-agent-setup";
 import { setupEfforts } from "../lib/agent-setup-fields";
 import { RuntimeTestCard } from "./RuntimeTestCard";
@@ -204,6 +204,19 @@ function isOverlayDirty(o: AgentConfigOverlay): boolean {
     Object.keys(o.debug).length > 0 ||
     Object.keys(o.runtime).length > 0
   );
+}
+
+/** Switching the fallback off when none is saved leaves no fallback setting, so the form matches what is saved. */
+export function runtimeConfigWithUsageLimitFallback(
+  pending: Record<string, unknown>,
+  saved: Record<string, unknown>,
+  next: UsageLimitFallbackConfig,
+): Record<string, unknown> {
+  // The saved original always carries aiConnection, so every runtime edit does too.
+  const withConnection: Record<string, unknown> = { ...pending, aiConnection: pending.aiConnection };
+  if (next.enabled || saved.usageLimitFallback !== undefined) return { ...withConnection, usageLimitFallback: next };
+  const { usageLimitFallback: _unsavedFallback, ...withoutFallback } = withConnection;
+  return withoutFallback;
 }
 
 /**
@@ -2081,7 +2094,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
               primaryAiConnection={aiRuntimeConnectionBindingSchema.safeParse((overlay.runtime.runtimeConfig as Record<string, unknown> | undefined)?.aiConnection ?? runtimeConfig.aiConnection).data}
               environmentId={currentDefaultEnvironmentId || undefined}
               value={usageLimitFallbackConfigSchema.safeParse(pendingRuntimeConfig.usageLimitFallback).data}
-              onChange={(next) => mark("runtime", "runtimeConfig", { ...pendingRuntimeConfig, usageLimitFallback: next })}
+              onChange={(next) => mark("runtime", "runtimeConfig", runtimeConfigWithUsageLimitFallback(pendingRuntimeConfig, runtimeConfig, next))}
             />
           )}
         </div>

@@ -10,7 +10,9 @@ checks repository policies, TypeScript, builds, general and serialized Vitest
 partitions, native Runner TypeScript/Rust contracts, native server integrations,
 browser journeys with fixture providers, and Docker build-context integrity.
 It needs no Docker Hub, npm, cloud, or model-provider credentials. Draft pull
-requests skip CI; marking a pull request ready for review runs it.
+requests skip CI; marking a pull request ready for review runs it. CI runs for a
+pull request into any branch, so a pull request stacked on another pull
+request's branch is checked too.
 
 `CI required` depends on every verification lane and rejects failures,
 cancellations, and skipped lanes. Configure branch protection for `deploy` to
