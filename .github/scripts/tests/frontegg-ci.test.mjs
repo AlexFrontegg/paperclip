@@ -19,7 +19,7 @@ test("active workflows are repository-owned and verification receives no externa
     assert.doesNotMatch(source, /uses: (?:paperclipai|AlexFrontegg)\/paperclip\/|runs-on\/fleet=|refs\/heads\/master|secrets:\s*inherit/);
   }
   for (const source of [ci, pr]) assert.doesNotMatch(source, /secrets\.|pull_request_target|contents: write|packages: write/);
-  assert.match(pr, /branches: \[deploy\]/);
+  assert.doesNotMatch(pr, /^\s+branches:/m, "stacked pull requests must get CI too");
   assert.match(pr, /if: \$\{\{ !github\.event\.pull_request\.draft \}\}\n\s+uses: \.\/\.github\/workflows\/ci.yml/);
 });
 
