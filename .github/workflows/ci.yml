@@ -50,10 +50,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Free runner disk for the Runner release build
+        uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/setup-paperclip
         with:
           rust: 'true'
       - run: pnpm typecheck
+      - name: Show free disk and memory before the server build
+        run: df -h . && free -m
       - run: pnpm typecheck:build-gaps
       - run: pnpm build
       - name: Verify the bundled server starts
