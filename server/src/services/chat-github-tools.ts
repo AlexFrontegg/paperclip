@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { githubReviewAssessmentSchema } from "@paperclipai/shared";
+import { githubReviewAssessmentSchema, isGuestToolConnectionAllowed } from "@paperclipai/shared";
 import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   chatDeliveries,
@@ -499,4 +499,59 @@ export async function githubGuestBotConnectionForSession(
   }
   // A run without its own GitHub request inherits any sponsored request on this task.
   return sponsoredSource.connectionId;
+}
+
+/** Connections a sponsored run may use besides its bot's own tools: the ones the bot lists that never use a person's credentials. */
+export async function githubGuestToolConnectionIds(
+  db: Db,
+  companyId: string,
+  botConnectionId: string,
+): Promise<Set<string>> {
+  const rows = await db
+    .select({ configuration: chatGitHubConfigurations.configuration })
+    .from(chatEndpoints)
+    .innerJoin(
+      chatGitHubConfigurations,
+      eq(chatGitHubConfigurations.endpointId, chatEndpoints.id),
+    )
+    .where(
+      and(
+        eq(chatEndpoints.companyId, companyId),
+        eq(chatEndpoints.connectionId, botConnectionId),
+        eq(chatEndpoints.provider, "github"),
+      ),
+    );
+  const listedConnectionIds = [
+    ...new Set(rows.flatMap((row) => row.configuration.guestToolConnectionIds ?? [])),
+  ];
+  if (listedConnectionIds.length === 0) return new Set();
+  const listedConnections = await db
+    .select({
+      id: toolConnections.id,
+      credentialPolicy: toolConnections.credentialPolicy,
+      config: toolConnections.config,
+      transportConfig: toolConnections.transportConfig,
+    })
+    .from(toolConnections)
+    .where(
+      and(
+        eq(toolConnections.companyId, companyId),
+        inArray(toolConnections.id, listedConnectionIds),
+      ),
+    );
+  return new Set(
+    listedConnections.filter(isGuestToolConnectionAllowed).map((connection) => connection.id),
+  );
+}
+
+/** A sponsored run keeps its bot's governed tools and the connections its bot lists; profiles and policies still decide each call. */
+export function guestRunMayUseTool(
+  tool: Pick<ToolGatewayDescriptor, "connectionId" | "providerType">,
+  botConnectionId: string,
+  allowedConnectionIds: ReadonlySet<string>,
+): boolean {
+  if (!tool.connectionId) return true;
+  if (tool.connectionId === botConnectionId)
+    return tool.providerType === "paperclip_github_chat";
+  return allowedConnectionIds.has(tool.connectionId);
 }

@@ -25,6 +25,11 @@ import {
   toolActionDeliveries,
   agents,
   approvals,
+  chatConversations,
+  chatDeliveries,
+  chatEndpoints,
+  chatGitHubConfigurations,
+  chatMessageLinks,
   companies,
   companySecretBindings,
   companySecrets,
@@ -3607,6 +3612,66 @@ describeEmbeddedPostgres("tool gateway service", () => {
     await expect(gateway.executeTool({ sessionToken: session.token, tool: tool.name, parameters: {} }))
       .rejects.toMatchObject({ reasonCode: "grant_owner_membership_inactive" });
     expect(resolvedGrants).toHaveLength(3);
+  });
+
+  it.each([
+    ["shared", "completed"],
+    ["per_user", "guest_connection_denied"],
+    ["github", "guest_connection_denied"],
+  ])("lets a guest GitHub run use a listed connection only without a person's credentials (%s)", async (kind, expected) => {
+    const { company, agent, issue, run } = await createRunFixture(db);
+    const { connection } = await createRemoteMcpToolFixture(db, company.id);
+    if (kind === "per_user")
+      await db.update(toolConnections).set({ credentialPolicy: "per_user" }).where(eq(toolConnections.id, connection.id));
+    if (kind === "github")
+      await db.update(toolConnections).set({ authKind: "oauth", credentialSource: "paperclip_vault",
+        config: { ...connection.config, sourceTemplateKey: "github" },
+      }).where(eq(toolConnections.id, connection.id));
+    await db.insert(toolConnectionInstalls).values({ companyId: company.id,
+      connectionId: connection.id, targetType: "agent", targetId: agent.id });
+    await db.insert(companyMemberships).values({ companyId: company.id,
+      principalType: "user", principalId: "A", status: "active", membershipRole: "member" });
+    await db.insert(connectionGrants).values({ companyId: company.id, connectionId: connection.id,
+      kind: "user", subjectUserId: "A", status: "active", credentialSecretRefs: [] });
+    const [comment] = await db.insert(issueComments).values({ companyId: company.id, issueId: issue.id,
+      authorType: "user", authorUserId: "A", body: "Please review" }).returning();
+    await db.update(heartbeatRuns).set({ nativeIssueId: issue.id }).where(eq(heartbeatRuns.id, run.id));
+    await initializeRunIdentity(db, { companyId: company.id, runId: run.id, issueId: issue.id,
+      responsibleUserId: "A", messageIds: [comment!.id], cause: "instruction" });
+    await db.insert(toolPolicies).values(readPolicyRow(company, "Allow reads"));
+    const gateway = createTestToolGatewayService(db, {
+      oauthGrantRefresher: async ({ grantId }) =>
+        db.select().from(connectionGrants).where(eq(connectionGrants.id, grantId)).then(rows => rows[0]!),
+      remoteHttpRequest: async (_url, init) => new Response(JSON.stringify({ jsonrpc: "2.0",
+        id: JSON.parse(String(init.body)).id, result: { content: [{ type: "text", text: "ok" }] },
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    });
+    const session = await gateway.createSession(runSessionInput(company, agent, run));
+    const tool = (await gateway.listToolsForSession(session.token)).find(t => t.connectionId === connection.id)!;
+    const endpointId = randomUUID();
+    const [botApplication] = await db.insert(toolApplications).values({ companyId: company.id,
+      applicationKey: `chat:github:${endpointId}`, name: "GitHub bot", type: "chat", status: "active" }).returning();
+    const [botConnection] = await db.insert(toolConnections).values({ companyId: company.id,
+      applicationId: botApplication!.id, name: "GitHub bot", uid: `chat-github-${endpointId}`,
+      connectionPurpose: "channel", transport: "chat_sdk", status: "active", enabled: true }).returning();
+    await db.insert(chatEndpoints).values({ id: endpointId, companyId: company.id, connectionId: botConnection!.id,
+      provider: "github", publicId: randomUUID(), assignedAgentId: agent.id, status: "active" });
+    await db.insert(chatGitHubConfigurations).values({ endpointId, companyId: company.id,
+      configuration: { toolsEnabled: true, guestToolConnectionIds: [connection.id] } as never,
+      updatedByUserId: "operator" });
+    const [conversation] = await db.insert(chatConversations).values({ companyId: company.id, endpointId,
+      issueId: issue.id, externalConversationId: `github:owner/repo:${endpointId}`, externalLabel: "Guest thread" }).returning();
+    const [delivery] = await db.insert(chatDeliveries).values({ companyId: company.id, endpointId,
+      conversationId: conversation!.id, providerEventId: randomUUID(), deduplicationKey: randomUUID(),
+      eventKind: "message", normalizedEvent: { githubAuthority: { guest: true } }, state: "processed" }).returning();
+    await db.insert(chatMessageLinks).values({ companyId: company.id, endpointId, conversationId: conversation!.id,
+      deliveryId: delivery!.id, commentId: comment!.id, providerMessageId: randomUUID(), direction: "inbound" });
+
+    const guestTools = await gateway.listToolsForSession(session.token);
+    expect(guestTools.some(t => t.connectionId === connection.id)).toBe(expected === "completed");
+    const execution = gateway.executeTool({ sessionToken: session.token, tool: tool.name, parameters: {} });
+    if (expected === "completed") expect((await execution).status).toBe("completed");
+    else await expect(execution).rejects.toMatchObject({ status: 403, reasonCode: "guest_connection_denied" });
   });
 
   it.each([false, true])("reselects a duplicate only before GitHub dispatch (upstream failure: %s)", async (upstreamFailure) => {

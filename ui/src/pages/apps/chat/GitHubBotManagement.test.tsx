@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   members: vi.fn(),
   boardAccess: vi.fn(),
   links: vi.fn(),
+  listConnections: vi.fn(),
   setBreadcrumbs: vi.fn(),
 }));
 vi.mock("@/api/githubChat", () => ({
@@ -61,6 +62,7 @@ vi.mock("@/api/projects", () => ({ projectsApi: { list: mocks.projects } }));
 vi.mock("@/api/execution-workspaces", () => ({ executionWorkspacesApi: { listSummaries: mocks.workspaces } }));
 vi.mock("@/api/access", () => ({ accessApi: { listMembers: mocks.members, getCurrentBoardAccess: mocks.boardAccess } }));
 vi.mock("@/api/agents", () => ({ agentsApi: { get: vi.fn() } }));
+vi.mock("@/api/tools", () => ({ toolsApi: { listConnections: mocks.listConnections } }));
 vi.mock("@/context/BreadcrumbContext", () => ({
   useBreadcrumbs: () => ({ setBreadcrumbs: mocks.setBreadcrumbs }),
 }));
@@ -187,6 +189,7 @@ describe("GitHub bot management", () => {
       ],
     });
     mocks.reviews.mockResolvedValue([]);
+    mocks.listConnections.mockResolvedValue({ connections: [] });
     mocks.save.mockImplementation(async (_id, revision, configuration) => ({
       revision: revision + 1,
       configuration,
