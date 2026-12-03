@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import {
   GITHUB_REVIEW_EVENTS,
+  GUEST_TOOL_CONNECTION_LIMIT,
+  isGuestToolConnectionAllowed,
   type GitHubChatConfiguration,
   type GitHubReviewPolicy,
   type GitHubAllowedPerson,
@@ -11,6 +13,8 @@ import {
 import { accessApi } from "@/api/access";
 import { chatEndpointsApi } from "@/api/chatEndpoints";
 import { githubChatApi } from "@/api/githubChat";
+import { toolsApi } from "@/api/tools";
+import { queryKeys } from "@/lib/queryKeys";
 import { useOptionalCompany } from "@/context/CompanyContext";
 import { Button } from "@/components/ui/button";
 import {
@@ -579,6 +583,102 @@ export function GitHubPolicyEditor({
   );
 }
 
+function GitHubGuestConnections({
+  companyId,
+  configuration,
+  onChange,
+}: {
+  companyId: string;
+  configuration: GitHubChatConfiguration;
+  onChange: (configuration: GitHubChatConfiguration) => void;
+}) {
+  const connections = useQuery({
+    queryKey: queryKeys.tools.connections(companyId),
+    queryFn: () => toolsApi.listConnections(companyId),
+  });
+  const connectionsView = useQueryView(connections);
+  const connectionsLoaded =
+    connectionsView.kind === "ready" || connectionsView.kind === "stale";
+  const listed = configuration.guestToolConnectionIds ?? [];
+  const listedIds = new Set(listed);
+  const offered = (connections.data?.connections ?? []).filter(
+    (connection) =>
+      connection.enabled &&
+      connection.status !== "archived" &&
+      connection.connectionPurpose !== "channel" &&
+      isGuestToolConnectionAllowed(connection),
+  );
+  const offeredIds = new Set(offered.map((connection) => connection.id));
+  const ignored = connectionsLoaded
+    ? listed.filter((id) => !offeredIds.has(id))
+    : [];
+  const setListed = (guestToolConnectionIds: string[]) =>
+    onChange({ ...configuration, guestToolConnectionIds });
+  return (
+    <section
+      className="space-y-2 border-t border-border pt-6"
+      aria-label="Connections for guest runs"
+    >
+      <div>
+        <p className="text-sm font-medium">Connections for guest runs</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Runs for guests and reviewed authors get only this bot's tools and the connections you turn on here. Only shared and per-agent connections are offered, so a guest run never uses a person's credentials.
+        </p>
+      </div>
+      {connectionsView.kind === "error" && (
+        <QueryErrorState
+          error={connections.error}
+          action="load connections"
+          onRetry={() => connectionsView.retry()}
+          retrying={connections.isFetching}
+        />
+      )}
+      {offered.map((connection) => {
+        const checked = listedIds.has(connection.id);
+        return (
+          <GitHubToggle
+            key={connection.id}
+            label={connection.name}
+            description={
+              connection.credentialPolicy === "per_agent"
+                ? "Uses this agent's own credentials."
+                : "Uses shared credentials."
+            }
+            checked={checked}
+            disabled={!checked && listed.length >= GUEST_TOOL_CONNECTION_LIMIT}
+            onChange={(enabled) =>
+              setListed(
+                enabled
+                  ? [...listed, connection.id]
+                  : listed.filter((id) => id !== connection.id),
+              )
+            }
+          />
+        );
+      })}
+      {connectionsLoaded && offered.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          This company has no shared or per-agent connections.
+        </p>
+      )}
+      {ignored.length > 0 && (
+        <div className="flex items-center justify-between gap-4 py-2">
+          <p className="text-xs text-muted-foreground">
+            {ignored.length} listed connection{ignored.length === 1 ? " is" : "s are"} ignored: guest runs never use personal or GitHub connections, and disabled or removed connections offer no tools.
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setListed(listed.filter((id) => !ignored.includes(id)))}
+          >
+            Remove
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function GitHubAccessEditor({
   endpointId,
   companyId,
@@ -971,6 +1071,11 @@ export function GitHubAccessEditor({
           }
         />
       </section>
+      <GitHubGuestConnections
+        companyId={companyId}
+        configuration={configuration}
+        onChange={onChange}
+      />
       <GitHubSettingsDisclosure title="Automatic task responsibility">
         <div className="space-y-2">
           {activeMembers.length === 1 && responsible ? (

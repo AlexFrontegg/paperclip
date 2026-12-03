@@ -75,6 +75,23 @@ export const githubAllowedPersonSchema = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
+export const GUEST_TOOL_CONNECTION_LIMIT = 20;
+
+/** A guest run may use a listed connection only when it never acts with a person's credentials. */
+export function isGuestToolConnectionAllowed(connection: {
+  credentialPolicy: string;
+  config?: Record<string, unknown> | null;
+  transportConfig?: Record<string, unknown> | null;
+}): boolean {
+  const githubConnection =
+    connection.config?.sourceTemplateKey === "github" ||
+    connection.transportConfig?.sourceTemplateKey === "github";
+  return (
+    !githubConnection &&
+    (connection.credentialPolicy === "shared" || connection.credentialPolicy === "per_agent")
+  );
+}
+
 export const githubChatConfigurationSchema = z
   .object({
     version: z.literal(1),
@@ -89,6 +106,7 @@ export const githubChatConfigurationSchema = z
       .max(500)
       .optional(),
     agentReadOnlyGitHub: z.boolean().optional(),
+    guestToolConnectionIds: z.array(z.string().guid()).max(GUEST_TOOL_CONNECTION_LIMIT).optional(),
     defaults: githubReviewPolicySchema,
     repositories: z
       .record(githubIdSchema, githubReviewPolicySchema.partial())

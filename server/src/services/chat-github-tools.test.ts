@@ -6,6 +6,7 @@ import {
   chatConversations,
   chatDeliveries,
   chatEndpoints,
+  chatGitHubConfigurations,
   chatMessageLinks,
   companies,
   createDb,
@@ -17,7 +18,12 @@ import {
   toolConnections,
 } from "@paperclipai/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../__tests__/helpers/embedded-postgres.js";
-import { GITHUB_BOT_TOOLS, githubGuestBotConnectionForSession } from "./chat-github-tools.js";
+import {
+  GITHUB_BOT_TOOLS,
+  githubGuestBotConnectionForSession,
+  githubGuestToolConnectionIds,
+  guestRunMayUseTool,
+} from "./chat-github-tools.js";
 
 describe("GitHub review tool contract", () => {
   it("discovers the repository-specific finding category constraint", () => {
@@ -51,6 +57,28 @@ describe("GitHub review tool contract", () => {
       description: expect.stringContaining("Do not repeat the summary"),
       maxLength: 12000,
     });
+  });
+});
+
+describe("guest run tool filter", () => {
+  const botConnectionId = randomUUID();
+  const listedConnectionId = randomUUID();
+  const personalConnectionId = randomUUID();
+  const listed = new Set([listedConnectionId]);
+
+  it.each([
+    ["a tool without a connection", { connectionId: null, providerType: "paperclip_self" as const }, true],
+    ["the bot's governed tool", { connectionId: botConnectionId, providerType: "paperclip_github_chat" as const }, true],
+    ["another tool on the bot connection", { connectionId: botConnectionId, providerType: "mcp_http_fixture" as const }, false],
+    ["a connection the bot lists", { connectionId: listedConnectionId, providerType: "mcp_http_fixture" as const }, true],
+    ["a connection the bot does not list", { connectionId: personalConnectionId, providerType: "mcp_http_fixture" as const }, false],
+  ])("decides %s", (_label, tool, expected) => {
+    expect(guestRunMayUseTool(tool, botConnectionId, listed)).toBe(expected);
+  });
+
+  it("keeps the bot connection limited to governed tools even when the bot lists it", () => {
+    const tool = { connectionId: botConnectionId, providerType: "mcp_http_fixture" as const };
+    expect(guestRunMayUseTool(tool, botConnectionId, new Set([botConnectionId]))).toBe(false);
   });
 });
 
@@ -98,7 +126,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const [comment] = await db.insert(issueComments).values({ companyId: f.company.id, issueId: f.issue.id, authorType: "user", authorUserId: "requester", body: "Please review" }).returning();
     const [delivery] = await db.insert(chatDeliveries).values({ companyId: f.company.id, endpointId, conversationId: conversation.id, providerEventId: randomUUID(), deduplicationKey: randomUUID(), eventKind: "message", normalizedEvent: { githubAuthority: { guest } }, state: "processed" }).returning();
     await db.insert(chatMessageLinks).values({ companyId: f.company.id, endpointId, conversationId: conversation.id, deliveryId: delivery.id, commentId: comment.id, providerMessageId: randomUUID(), direction: "inbound" });
-    return { connectionId: connection.id, commentId: comment.id };
+    return { connectionId: connection.id, commentId: comment.id, endpointId };
   }
 
   async function sponsoredRun(f: Awaited<ReturnType<typeof fixture>>, commentId: string) {
@@ -128,5 +156,50 @@ const support = await getEmbeddedPostgresTestSupport();
     const source = await guestSource(f, guest);
     const session = await sponsoredRun(f, source.commentId);
     expect(await githubGuestBotConnectionForSession(db, session)).toBe(guest ? source.connectionId : null);
+  });
+
+  async function toolConnection(
+    f: Awaited<ReturnType<typeof fixture>>,
+    credentialPolicy: "shared" | "per_user" | "per_user_with_fallback" | "per_agent",
+    config: Record<string, unknown> = {},
+  ) {
+    const [application] = await db.insert(toolApplications).values({ companyId: f.company.id, applicationKey: `remote-${randomUUID()}`, name: `Remote ${randomUUID()}`, type: "mcp_http", status: "active" }).returning();
+    const [connection] = await db.insert(toolConnections).values({ companyId: f.company.id, applicationId: application.id, name: "Remote", uid: `test/${randomUUID()}`, transport: "mcp_remote", status: "active", enabled: true, credentialPolicy, config }).returning();
+    return connection.id;
+  }
+
+  it("keeps only listed connections that never use a person's credentials", async () => {
+    const f = await fixture();
+    const source = await guestSource(f, true);
+    const shared = await toolConnection(f, "shared");
+    const perAgent = await toolConnection(f, "per_agent");
+    const listed = [
+      shared,
+      perAgent,
+      await toolConnection(f, "per_user"),
+      await toolConnection(f, "per_user_with_fallback"),
+      await toolConnection(f, "shared", { sourceTemplateKey: "github" }),
+      randomUUID(),
+    ];
+    await db.insert(chatGitHubConfigurations).values({
+      endpointId: source.endpointId,
+      companyId: f.company.id,
+      configuration: { toolsEnabled: true, guestToolConnectionIds: listed } as never,
+      updatedByUserId: "operator",
+    });
+    expect(await githubGuestToolConnectionIds(db, f.company.id, source.connectionId)).toEqual(new Set([shared, perAgent]));
+    expect(await githubGuestToolConnectionIds(db, randomUUID(), source.connectionId)).toEqual(new Set());
+  });
+
+  it("lists no extra connections when the bot configuration has none", async () => {
+    const f = await fixture();
+    const source = await guestSource(f, true);
+    await db.insert(chatGitHubConfigurations).values({
+      endpointId: source.endpointId,
+      companyId: f.company.id,
+      configuration: { toolsEnabled: true } as never,
+      updatedByUserId: "operator",
+    });
+    expect(await githubGuestToolConnectionIds(db, f.company.id, source.connectionId)).toEqual(new Set());
   });
 });
