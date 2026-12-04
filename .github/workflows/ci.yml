@@ -38,7 +38,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node .github/scripts/check-pr-migration-order.mjs "$BASE_SHA" "$HEAD_SHA"
+        run: node .github/scripts/frontegg-migration-order.mjs "$BASE_SHA" "$HEAD_SHA"
 
   build:
     name: Typecheck and build
@@ -50,12 +50,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Free runner disk for the Runner release build
+        uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/setup-paperclip
         with:
           rust: 'true'
       - run: pnpm typecheck
-      - run: pnpm typecheck:build-gaps
-      - run: pnpm build
+      - name: Show free disk and memory before the server build
+        run: df -h . && free -m
+      # pnpm typecheck already checked every package. A checked server build peaks near 7 GB, more than this runner has.
+      - name: Build the server for the build-gap checks without checking it again
+        env:
+          PAPERCLIP_TSC_EMIT_ONLY: "1"
+        run: |
+          pnpm preflight:workspace-links
+          pnpm --filter @paperclipai/plugin-sdk ensure-build-deps
+          pnpm --filter @paperclipai/server build
+      - name: Type-check the packages whose build skips tsc
+        run: node scripts/run-typecheck-build-gaps.mjs
+      - name: Build every package without checking it again
+        env:
+          PAPERCLIP_TSC_EMIT_ONLY: "1"
+        run: pnpm build
       - name: Verify the bundled server starts
         run: |
           pnpm --filter @paperclipai/server build:runtime

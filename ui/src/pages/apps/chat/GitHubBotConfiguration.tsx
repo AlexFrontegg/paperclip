@@ -11,10 +11,11 @@ import {
   type GitHubAllowedPerson,
 } from "@paperclipai/shared";
 import { accessApi } from "@/api/access";
+import { queryKeys } from "@/lib/queryKeys";
+import { GitHubSponsorSelect } from "./GitHubSponsorSelect";
 import { chatEndpointsApi } from "@/api/chatEndpoints";
 import { githubChatApi } from "@/api/githubChat";
 import { toolsApi } from "@/api/tools";
-import { queryKeys } from "@/lib/queryKeys";
 import { useOptionalCompany } from "@/context/CompanyContext";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +54,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { describeError } from "@/api/errors";
+import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
+import { cn } from "@/lib/utils";
 
 export const githubSelectClass =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
@@ -84,7 +87,7 @@ function GitHubHelp({
           <HelpCircle className="size-4" />
         </button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs">{children}</TooltipContent>
+      <TooltipContent className={cn("max-w-xs", ANALYTICS_MASK_CLASS)}>{children}</TooltipContent>
     </Tooltip>
   );
 }
@@ -700,15 +703,21 @@ export function GitHubAccessEditor({
     queryKey: ["github-members", companyId],
     queryFn: () => accessApi.listMembers(companyId),
   });
+  const boardAccess = useQuery({
+    queryKey: queryKeys.access.currentBoardAccess,
+    queryFn: () => accessApi.getCurrentBoardAccess(),
+  });
   const links = useQuery({
     queryKey: ["github-linked-members", endpointId],
     queryFn: () => chatEndpointsApi.listPrincipals(endpointId),
   });
   const membersView = useQueryView(members);
   const linksView = useQueryView(links);
+  const boardAccessView = useQueryView(boardAccess);
   const linksLoaded = linksView.kind === "ready" || linksView.kind === "stale";
   const [login, setLogin] = useState("");
-  const [sponsor, setSponsor] = useState(configuration.responsibleUserId);
+  const [sponsor, setSponsor] = useState("");
+  const guestSponsor = sponsor || boardAccess.data?.userId || "";
   const [candidate, setCandidate] = useState<{
     githubUserId: string;
     login: string;
@@ -813,7 +822,7 @@ export function GitHubAccessEditor({
             className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4"
           >
             <div className="min-w-0 flex-1 basis-32">
-              <p className="break-words text-sm font-medium">@{person.login}</p>
+              <p className={cn("break-words text-sm font-medium", ANALYTICS_MASK_CLASS)}>@{person.login}</p>
               <p className="text-xs text-muted-foreground">
                 {person.kind === "guest"
                   ? `Sponsored by ${memberName(person.sponsorUserId)}`
@@ -860,7 +869,7 @@ export function GitHubAccessEditor({
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent className={ANALYTICS_MASK_CLASS} align="end">
                   {removable && (
                     <DropdownMenuItem onClick={() => removePerson(person)}>
                       Remove access
@@ -969,6 +978,7 @@ export function GitHubAccessEditor({
             variant="outline"
             size="sm"
             onClick={() => {
+              setSponsor(boardAccess.data?.userId ?? "");
               setDialog("guest");
               setLookupError("");
             }}
@@ -1084,37 +1094,28 @@ export function GitHubAccessEditor({
             </p>
           ) : (
             <>
-              <Label htmlFor="github-responsible">Responsible member</Label>
-              <select
-                id="github-responsible"
-                className={githubSelectClass}
+              <Label>Responsible member</Label>
+              <GitHubSponsorSelect
+                label="Responsible member"
+                companyId={companyId}
+                members={activeMembers}
+                access={boardAccess.data}
                 value={configuration.responsibleUserId}
-                onChange={(e) =>
+                onChange={(userId) =>
                   onChange({
                     ...configuration,
-                    responsibleUserId: e.target.value,
+                    responsibleUserId: userId,
                   })
                 }
-              >
-                {!responsible && (
-                  <option value={configuration.responsibleUserId}>
-                    {configuration.responsibleUserId || "Select a member"}
-                  </option>
-                )}
-                {activeMembers.map((member) => (
-                  <option key={member.principalId} value={member.principalId}>
-                    {member.user?.name ??
-                      member.user?.email ??
-                      member.principalId}
-                  </option>
-                ))}
-              </select>
+              />
             </>
           )}
           <p className="text-xs text-muted-foreground">
             The member accountable for automatically created Paperclip tasks.
             GitHub authors remain recorded separately. This grants no access to
             the member’s personal credentials.
+            Only company owners, company admins, and instance admins can select
+            another person as a sponsor or responsible member.
           </p>
         </div>
       </GitHubSettingsDisclosure>
@@ -1123,15 +1124,16 @@ export function GitHubAccessEditor({
           {error}
         </p>
       )}
-      {(membersView.kind === "error" || linksView.kind === "error") && (
+      {(membersView.kind === "error" || linksView.kind === "error" || boardAccessView.kind === "error") && (
         <QueryErrorState
-          error={membersView.kind === "error" ? members.error : links.error}
-          action="load members and linked accounts"
+          error={membersView.kind === "error" ? members.error : linksView.kind === "error" ? links.error : boardAccess.error}
+          action="load members, linked accounts, and your access"
           onRetry={() => {
             membersView.retry();
             linksView.retry();
+            boardAccessView.retry();
           }}
-          retrying={members.isFetching || links.isFetching}
+          retrying={members.isFetching || links.isFetching || boardAccess.isFetching}
         />
       )}
       <Dialog
@@ -1140,7 +1142,7 @@ export function GitHubAccessEditor({
           if (!open) setDialog(null);
         }}
       >
-        <DialogContent>
+        <DialogContent className={ANALYTICS_MASK_CLASS}>
           <DialogHeader>
             <DialogTitle>
               {dialog === "member"
@@ -1231,26 +1233,19 @@ export function GitHubAccessEditor({
               </div>
               {dialog === "guest" && (
                 <div className="space-y-2">
-                  <Label htmlFor="github-guest-sponsor">Sponsor</Label>
-                  <select
-                    id="github-guest-sponsor"
-                    className={githubSelectClass}
-                    value={sponsor}
-                    onChange={(e) => setSponsor(e.target.value)}
-                  >
-                    {!activeMembers.some(
-                      (member) => member.principalId === sponsor,
-                    ) && <option value={sponsor}>Select a member</option>}
-                    {activeMembers.map((member) => (
-                      <option key={member.principalId} value={member.principalId}>
-                        {member.user?.name ?? member.principalId}
-                      </option>
-                    ))}
-                  </select>
+                  <Label>Sponsor</Label>
+                  <GitHubSponsorSelect
+                    label="Sponsor"
+                    companyId={companyId}
+                    members={activeMembers}
+                    access={boardAccess.data}
+                    value={guestSponsor}
+                    onChange={setSponsor}
+                  />
                 </div>
               )}
               {candidate && (
-                <p role="status" className="text-sm">
+                <p role="status" className={cn("text-sm", ANALYTICS_MASK_CLASS)}>
                   {alreadyListed(candidate.githubUserId)
                     ? `@${candidate.login} is already listed in People.`
                     : dialog === "guest"
@@ -1272,7 +1267,7 @@ export function GitHubAccessEditor({
                     !candidate ||
                     (dialog === "guest" &&
                       !activeMembers.some(
-                        (member) => member.principalId === sponsor,
+                        (member) => member.principalId === guestSponsor,
                       )) ||
                     alreadyListed(candidate.githubUserId)
                   }
@@ -1287,7 +1282,7 @@ export function GitHubAccessEditor({
                       updatePerson({
                         ...candidate,
                         kind: "guest",
-                        sponsorUserId: sponsor,
+                        sponsorUserId: guestSponsor,
                         permissionProfile: "restricted",
                       });
                     setDialog(null);

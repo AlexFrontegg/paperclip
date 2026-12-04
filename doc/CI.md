@@ -10,7 +10,16 @@ checks repository policies, TypeScript, builds, general and serialized Vitest
 partitions, native Runner TypeScript/Rust contracts, native server integrations,
 browser journeys with fixture providers, and Docker build-context integrity.
 It needs no Docker Hub, npm, cloud, or model-provider credentials. Draft pull
-requests skip CI; marking a pull request ready for review runs it.
+requests skip CI; marking a pull request ready for review runs it. CI runs for a
+pull request into any branch, so a pull request stacked on another pull
+request's branch is checked too.
+
+Migration numbering is checked by `.github/scripts/frontegg-migration-order.mjs`,
+which runs only the ordering half of upstream's `check-pr-migration-order.mjs`.
+Upstream's compatibility half asks whether a migration is safe while the previous
+release keeps serving. This fork's deploys stop the old release before the new
+one migrates, and in an upstream sync every upstream migration is new, so that
+half failed on every sync. Review a fork-only migration's locks by hand.
 
 `CI required` depends on every verification lane and rejects failures,
 cancellations, and skipped lanes. Configure branch protection for `deploy` to

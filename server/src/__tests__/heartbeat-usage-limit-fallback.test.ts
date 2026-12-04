@@ -238,6 +238,14 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     return (await heartbeat.getRun(runId))!;
   }
 
+  async function reconcileUntilMonitored(issueId: string) {
+    await expect.poll(async () => {
+      await heartbeat.reconcileStrandedAssignedIssues();
+      const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
+      return Boolean((issue?.executionPolicy as Record<string, any> | null)?.monitor);
+    }, { timeout: 8_000, interval: 100 }).toBe(true);
+  }
+
   async function retryOf(runId: string) {
     await expect.poll(async () => (await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).length, { timeout: 10_000, interval: 50 })
       .toBe(1);
@@ -1158,8 +1166,9 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     const quotaRun = await waitForRun(run!.id);
     expect(quotaRun.errorCode).toBe("provider_quota");
     expect(await readAgentUsageLimitFallbackState(db, agent.id)).toBeNull();
+    await db.update(heartbeatRuns).set({ controllerLeaseExpiresAt: new Date(Date.now() - 60_000) }).where(eq(heartbeatRuns.id, run!.id));
 
-    await heartbeat.reconcileStrandedAssignedIssues();
+    await reconcileUntilMonitored(issueId);
     expect(await readAgentUsageLimitFallbackState(db, agent.id)).toMatchObject({ reason: "provider_quota", activeUntil: RESET_AT });
     const [monitoredIssue] = await db.select().from(issues).where(eq(issues.id, issueId));
     const nextCheckAt = Date.parse(String((monitoredIssue!.executionPolicy as Record<string, any>).monitor.nextCheckAt));
@@ -1211,8 +1220,9 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     const fallbackRun = await waitForRun(run!.id);
     expect(dispatchOf(fallbackRun)?.lane).toBe("fallback");
     expect(fallbackRun.errorCode).toBe("provider_quota");
+    await db.update(heartbeatRuns).set({ controllerLeaseExpiresAt: new Date(Date.now() - 60_000) }).where(eq(heartbeatRuns.id, run!.id));
 
-    await heartbeat.reconcileStrandedAssignedIssues();
+    await reconcileUntilMonitored(issueId);
     const [monitoredIssue] = await db.select().from(issues).where(eq(issues.id, issueId));
     const nextCheckAt = Date.parse(String((monitoredIssue!.executionPolicy as Record<string, any>).monitor.nextCheckAt));
     expect(nextCheckAt).toBe(primaryBackAt.getTime());

@@ -10,6 +10,10 @@ import { legacyExecutionNeedsReconciliation } from "../legacy-execution-recovery
 import { isConfigurationIncompleteFailedRun } from "../../modules/wake-queue/domain/values.js";
 
 describe("classifyAdapterFailureForRecovery", () => {
+  it("does not retry a permanently refused agent interaction delivery", () => {
+    expect(classifyContinuationFailure({ errorCode: "agent_interaction_delivery_denied", resultJson: null } as never))
+      .toMatchObject({ kind: "non_retryable", maxAttempts: 0 });
+  });
   it("does not automatically replay a project access denial", () => {
     expect(classifyContinuationFailure({ errorCode: "project_access_denied", resultJson: null } as never))
       .toMatchObject({ kind: "non_retryable", maxAttempts: 0 });
@@ -107,6 +111,17 @@ describe("classifyAdapterFailureForRecovery", () => {
     });
   });
 
+  it("releases the wait when an unchanged weekly-limit failure is reread after its calendar reset", () => {
+    // Read two days after "resets Nov 12": the wait is over, not a year away.
+    const now = new Date("2026-11-14T10:00:00.000Z");
+    const classification = classifyAdapterFailureForRecovery({
+      errorCode: "adapter_failed",
+      error: "You've hit your weekly limit · resets Nov 12, 6pm (UTC)",
+      resultJson: null,
+    }, now);
+    expect(classification).toEqual({ kind: "provider_quota", retryAt: now, parsedResetTime: true });
+  });
+
   it("uses the default recovery backoff when quota reset time is absent", () => {
     const now = new Date("2026-07-15T20:00:00.000Z");
     const classification = classifyAdapterFailureForRecovery({
@@ -122,17 +137,13 @@ describe("classifyAdapterFailureForRecovery", () => {
     });
   });
 
-  it("waits the default backoff when it reads a dated reset after that reset has passed", () => {
+  it("releases the wait when a stored retry time and the dated reset have both passed", () => {
     const now = new Date("2026-11-13T10:00:00.000Z");
     expect(classifyAdapterFailureForRecovery({
       errorCode: "provider_quota",
       error: "You've hit your weekly limit · resets Nov 12 at 6:49am (UTC)",
       resultJson: { errorFamily: "provider_quota", retryNotBefore: "2026-11-12T06:49:00.000Z" },
-    }, now)).toEqual({
-      kind: "provider_quota",
-      retryAt: new Date(now.getTime() + PROVIDER_QUOTA_RECOVERY_DEFAULT_BACKOFF_MS),
-      parsedResetTime: false,
-    });
+    }, now)).toEqual({ kind: "provider_quota", retryAt: now, parsedResetTime: true });
   });
 
   it("treats timezone-less provider reset clocks as UTC", () => {
