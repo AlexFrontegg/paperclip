@@ -3991,8 +3991,8 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       });
 
       async function seedChildInReplacedContainer(input: { childContainer?: string; controllerContainer?: string;
-        leaseExpiredSeconds?: number } = {}) {
-        const fixture = await seedInterruptibleRun({ alreadyRetried: false, owner: "replaced_server",
+        leaseExpiredSeconds?: number; adapterType?: string } = {}) {
+        const fixture = await seedInterruptibleRun({ alreadyRetried: false, owner: "replaced_server", adapterType: input.adapterType,
           controllerBootId: oldBootId, controllerProcess: { ...oldServer, hostHash: input.controllerContainer ?? oldContainer },
           leaseExpiredSeconds: input.leaseExpiredSeconds });
         await db.update(heartbeatRuns).set({ processPid: 4242, processGroupId: 4242,
@@ -4039,7 +4039,9 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         await db.update(controllerInstances).set({ stoppedAt: new Date() }).where(eq(controllerInstances.bootId, oldBootId));
         const fixture = await seedChildInReplacedContainer();
 
-        expect(await reapAndRead(fixture.runId)).toMatchObject({ status: "running", errorCode: "process_detached" });
+        const waiting = await reapAndRead(fixture.runId);
+        expect(waiting).toMatchObject({ status: "running", errorCode: null });
+        expect(waiting.error ?? "").not.toContain("stop the run");
 
         await db.update(controllerInstances).set({ stoppedAt: minutesAgo(2) }).where(eq(controllerInstances.bootId, oldBootId));
         expect(await reapAndRead(fixture.runId)).toMatchObject({ status: "failed", errorCode: "process_lost" });
@@ -4075,6 +4077,15 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       it("keeps the run detached when the child ran outside its server's container", async () => {
         vi.stubEnv("PAPERCLIP_AGENT_PROCESSES_END_WITH_CONTAINER", "true");
         const fixture = await seedChildInReplacedContainer({ childContainer: "another-container" });
+
+        const run = await reapAndRead(fixture.runId);
+
+        expect(run).toMatchObject({ status: "running", errorCode: "process_detached" });
+      });
+
+      it("keeps a process adapter run detached, because its command may run the agent elsewhere", async () => {
+        vi.stubEnv("PAPERCLIP_AGENT_PROCESSES_END_WITH_CONTAINER", "true");
+        const fixture = await seedChildInReplacedContainer({ adapterType: "process" });
 
         const run = await reapAndRead(fixture.runId);
 
