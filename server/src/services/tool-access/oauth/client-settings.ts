@@ -38,18 +38,87 @@ export function oauthClientConfig(provider: string) {
   };
 }
 
+type ConnectionMethod = AppDefinition["methods"][number];
+
 /** Marks an app whose own-OAuth-app sign-in uses the deployment's client, so setup does not ask for one. */
 export function appWithDeploymentOAuthClient<T extends AppDefinition>(app: T): T {
   const customerClientMethods = app.methods.filter(connectionMethodAcceptsCustomerOAuthClient);
   const client = oauthClientConfig(app.slug);
   if (customerClientMethods.length === 0 || !client.clientId) return app;
+  // The server refuses its own client for a method without a fixed token address, so setup must ask for one.
+  if (!customerClientMethods.every(hasFixedTokenAddress)) return app;
   if (!client.clientSecret && customerClientMethods.some((method) => method.oauthClientSecretRequired)) return app;
   return { ...app, deploymentOAuthClient: true };
+}
+
+function httpsUrl(value: string | null | undefined): URL | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function fixedTokenAddress(method: ConnectionMethod) {
+  const defaults = method.defaults ?? {};
+  const fixedHosts = [defaults.serverUrl, defaults.discoveryUrl, defaults.metadataUrl, defaults.authorizationEndpoint]
+    .map((value) => httpsUrl(value))
+    .filter((url): url is URL => url !== null)
+    .map((url) => url.host.toLowerCase());
+  return { tokenEndpoint: defaults.tokenEndpoint ? httpsUrl(defaults.tokenEndpoint) : null, fixedHosts };
+}
+
+function hasFixedTokenAddress(method: ConnectionMethod): boolean {
+  const { tokenEndpoint, fixedHosts } = fixedTokenAddress(method);
+  return method.defaults?.tokenEndpoint ? tokenEndpoint !== null : fixedHosts.length > 0;
+}
+
+function instanceClientTokenUrlAllowed(
+  connection: typeof toolConnections.$inferSelect,
+  provider: string,
+  tokenUrl: string | null | undefined,
+): boolean {
+  const target = httpsUrl(tokenUrl);
+  if (!target) return false;
+  const sourceTemplateKey = connection.config.sourceTemplateKey;
+  if (typeof sourceTemplateKey !== "string" || !sourceTemplateKey || provider !== sourceTemplateKey) return false;
+  const app = getConnectableAppDefinition(sourceTemplateKey);
+  if (!app) return false;
+  let method: ReturnType<typeof connectionMethodForConnection>;
+  try {
+    method = connectionMethodForConnection(app, connection);
+  } catch {
+    return false;
+  }
+  if (method.auth !== "oauth" || !method.ownershipModes.includes("customer")) return false;
+  if (method.defaults?.tokenEndpoint) {
+    return fixedTokenAddress(method).tokenEndpoint?.href === target.href;
+  }
+  return fixedTokenAddress(method).fixedHosts.includes(target.host.toLowerCase());
+}
+
+const REFUSED_DEPLOYMENT_CLIENT_MESSAGE =
+  "The sign-in app set up for this Paperclip server can only be used with the app it was set up for. Add a client ID and secret for this server to the connection, then sign in again.";
+
+export function refusedDeploymentClientError(provider: string) {
+  if (!oauthClientConfig(provider).clientId) return null;
+  return unprocessable(REFUSED_DEPLOYMENT_CLIENT_MESSAGE, { code: "oauth_instance_client_endpoint_mismatch" });
+}
+
+export function manualOAuthClientRequiredError(provider: string, message: string) {
+  const refused = Boolean(oauthClientConfig(provider).clientId);
+  return unprocessable(refused ? REFUSED_DEPLOYMENT_CLIENT_MESSAGE : message, {
+    code: "oauth_manual_client_required",
+    ...(refused ? { reason: REFUSED_DEPLOYMENT_CLIENT_MESSAGE } : {}),
+  });
 }
 
 export function configuredOAuthClientForConnection(
   connection: typeof toolConnections.$inferSelect,
   provider: string,
+  tokenUrl: string | null | undefined,
 ) {
   if (isSmokeLabOAuthFixture(connection) && provider === "smoke_lab") {
     return {
@@ -59,7 +128,10 @@ export function configuredOAuthClientForConnection(
       clientSecret: null,
     };
   }
-  return oauthClientConfig(provider);
+  const configured = oauthClientConfig(provider);
+  return instanceClientTokenUrlAllowed(connection, provider, tokenUrl)
+    ? configured
+    : { ...configured, clientId: null, clientSecret: null };
 }
 
 export function credentialScope(

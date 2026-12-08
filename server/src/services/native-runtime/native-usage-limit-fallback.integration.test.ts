@@ -337,7 +337,7 @@ describe("a Paperclip Runner usage limit and the agent's usage-limit fallback", 
     const { failedRun, agent } = await failRunnerTurn(sessionLimit, { earlierProviderFailure: startupRateLimit });
     expect((failedRun.resultJson as Record<string, unknown>).providerFailure).toEqual(sessionLimit.error.providerFailure);
     expect((await readAgentUsageLimitFallbackState(db, agent.id))?.activeUntil).toBe(resetAt.toISOString());
-    const hold = await agentProviderLimitCooldown(db, { companyId, agentId: agent.id, now: new Date() });
+    const hold = await agentProviderLimitCooldown(db, { companyId, agentId: agent.id, credential: { kind: "host" }, now: new Date() });
     expect(hold?.resetAt.toISOString()).toBe(resetAt.toISOString());
   });
 

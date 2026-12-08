@@ -10,7 +10,7 @@ import {
   type Db,
 } from "@paperclipai/db";
 import { forbidden } from "../errors.js";
-import { captureRunIdentity, type RunIdentityContext } from "./run-identity.js";
+import { captureRunCompletionIdentity, captureRunIdentity, type RunIdentityContext } from "./run-identity.js";
 import {
   buildGitAuthInvocation,
   resolveManagedGitHubCredential,
@@ -36,10 +36,13 @@ export type GitHubCredentialSummary = {
   authenticationMode?: "managed" | "host" | "anonymous";
 };
 
+type GitHubCredentialRun = Pick<typeof heartbeatRuns.$inferSelect,
+  "id" | "companyId" | "agentId" | "nativeIssueId" | "issueId" | "contextSnapshot">;
+
 /** A raw GitHub token cannot enforce the low-trust read-only tool boundary. */
 async function allowsGitHubCredentialExport(
   db: Db,
-  run: typeof heartbeatRuns.$inferSelect,
+  run: GitHubCredentialRun,
 ) {
   const issueId =
     run.contextSnapshot?.issueId ??
@@ -111,6 +114,17 @@ async function allowsGitHubCredentialExport(
   );
 }
 
+/** A run started for a guest or reviewed author, or any run of an agent whose bot turns on read-only GitHub. */
+export async function isRunGitHubBotScoped(
+  db: Db,
+  input: { companyId: string; agentId: string; runId: string; issueId: string | null },
+) {
+  return Boolean(
+    (await githubReadOnlyAgentBotConnection(db, input)) ??
+      (await githubGuestBotConnectionForSession(db, input)),
+  );
+}
+
 /** A bot-scoped run brokers the bot's read-only token, so launchers and native sessions treat it as a managed identity. */
 export async function resolveRunGitHubIdentitySelection(
   db: Db,
@@ -122,12 +136,8 @@ export async function resolveRunGitHubIdentitySelection(
     responsibleUserId: string | null;
   },
 ) {
-  // A run started for a guest or reviewed author, or any run of an agent whose bot
-  // turns on read-only GitHub, never receives a person's or the host's GitHub access.
-  const botScoped = Boolean(
-    (await githubReadOnlyAgentBotConnection(db, input)) ??
-      (await githubGuestBotConnectionForSession(db, input)),
-  );
+  // A bot-scoped run never receives a person's or the host's GitHub access.
+  const botScoped = await isRunGitHubBotScoped(db, input);
   const selection = await resolveManagedGitHubIdentitySelection(db, input.companyId, {
     agentId: input.agentId,
     responsibleUserId: botScoped ? null : input.responsibleUserId,
@@ -160,6 +170,31 @@ export async function resolveGitHubOperationCredentials(
 ) {
   const { run, context } = await captureRunIdentity(db, input, { readScope: "github_credentials" });
   if (!context) throw forbidden("This run predates managed GitHub credentials");
+  return resolveCapturedGitHubCredentials(db, run, context, fetchImpl);
+}
+
+export async function resolveGitHubCompletionCredentials(
+  db: Db,
+  input: { companyId: string; issueId: string; runId: string },
+) {
+  const [source] = await db.select({ agentId: heartbeatRuns.agentId })
+    .from(heartbeatRuns).where(and(eq(heartbeatRuns.id, input.runId), eq(heartbeatRuns.companyId, input.companyId),
+    eq(heartbeatRuns.nativeIssueId, input.issueId))).limit(1);
+  if (!source) throw forbidden("GitHub completion requires the bound task run");
+  const { run, context } = await captureRunCompletionIdentity(db, { ...input, agentId: source.agentId });
+  if (!run.activeIdentityContextId && !context) return { status: "absent" as const, env: {} as Record<string, string> };
+  if (!context || context.companyId !== run.companyId || context.status !== "accepted") {
+    throw forbidden("GitHub completion requires the run's accepted identity");
+  }
+  return resolveCapturedGitHubCredentials(db, run, context);
+}
+
+async function resolveCapturedGitHubCredentials(
+  db: Db,
+  run: GitHubCredentialRun,
+  context: RunIdentityContext,
+  fetchImpl: typeof fetch = fetch,
+) {
   let summary: GitHubCredentialSummary;
   let env: Record<string, string> = {};
   // A sponsored guest's responsible person is an internal accountability field,
@@ -183,22 +218,23 @@ export async function resolveGitHubOperationCredentials(
   try {
     // Read the task the same way as the export check, so no run escapes the bot scope.
     const issueId = boundRunIssueId(run);
+    const runScope = { companyId: run.companyId, agentId: run.agentId, runId: run.id, issueId };
     // The bot's switch outranks the agent's own account, which may be able to write.
-    const readOnlyConnectionId = await githubReadOnlyAgentBotConnection(db, input);
+    const readOnlyConnectionId = await githubReadOnlyAgentBotConnection(db, runScope);
     // A run started for a guest or reviewed author may use only the agent's own account,
     // otherwise the bot App's read-only token.
     const botConnectionId = readOnlyConnectionId
-      ?? await githubGuestBotConnectionForSession(db, { ...input, issueId });
+      ?? await githubGuestBotConnectionForSession(db, runScope);
     const botScoped = Boolean(botConnectionId);
     const resolved = readOnlyConnectionId
       ? null
       : await resolveManagedGitHubCredential(
           db,
           secretService(db),
-          input.companyId,
+          run.companyId,
           {
-            agentId: input.agentId,
-            heartbeatRunId: input.runId,
+            agentId: run.agentId,
+            heartbeatRunId: run.id,
             allowStandingDelegation: false,
             responsibleUserId:
               botScoped || context?.cause === "company_default"
@@ -218,7 +254,7 @@ export async function resolveGitHubOperationCredentials(
       };
       env = buildGitAuthInvocation(resolved.credential).env;
     } else if (botConnectionId) {
-      const token = await githubBotReadOnlyToken(db, input.companyId, botConnectionId, input.agentId, fetchImpl);
+      const token = await githubBotReadOnlyToken(db, run.companyId, botConnectionId, run.agentId, fetchImpl);
       summary = {
         status: "available",
         source: "bot",
