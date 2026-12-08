@@ -11,3 +11,5 @@ jobs:
   ci:
     if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/ci.yml
+    with:
+      full: ${{ startsWith(github.head_ref, 'sync-upstream') }}
