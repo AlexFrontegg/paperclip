@@ -625,6 +625,7 @@ describeEmbeddedPostgres("automatic GitHub connection card on unconfigured git a
       status: "succeeded",
       events: [
         toolExecutionEvent({
+          // paperclip:allow-git-push: a recorded tool call in a fixture, not a push
           name: "git push origin HEAD",
           output: "remote: Permission to acme/private-repo.git denied to paperclip-bot[bot].\nfatal: unable to access 'https://github.com/acme/private-repo.git/': The requested URL returned error: 403\n",
         }),

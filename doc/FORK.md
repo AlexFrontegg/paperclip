@@ -121,6 +121,7 @@ A custom remote MCP connection can sign in with OAuth client credentials and ren
   files that hold fork tests: `frontegg-ci.yml` points `PAPERCLIP_CI_NIGHTLY_SUITES_FILE` at
   `.github/frontegg-nightly-only-suites.json`, upstream's list without `FORK_PR_SUITES` from
   `.github/scripts/frontegg-nightly-only-suites.mjs`. `frontegg-ci.test.mjs` fails when the copy is stale.
+- `server/src/services/heartbeat/run-completion.test.ts` (an upstream nightly-only suite, so it runs on syncs and nightly) gives its `afterAll` upstream's `EMBEDDED_POSTGRES_TEST_TIMEOUT_MS`: stopping its database takes about a minute, past the 30-second hook limit. Upstream `master` still has the short limit (2026-12-08); drop this edit once upstream fixes it.
 - Commit `pnpm-lock.yaml` with dependency changes. CI and Docker use frozen
   installs; resolve and commit the lockfile after an upstream dependency merge.
 - [CI.md](CI.md) defines publishing configuration, required checks, and rollback.
