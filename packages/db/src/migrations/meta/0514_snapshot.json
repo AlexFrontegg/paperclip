@@ -1,5 +1,5 @@
 {
-  "id": "c09c2a48-e97d-4790-b8a4-141a679af9ab",
+  "id": "effc2f9c-7ea4-4bd1-8610-1c94e0233f25",
   "prevId": "9a37a733-51bb-4fbf-a1a9-ac65344e70cc",
   "version": "7",
   "dialect": "postgresql",
@@ -2397,6 +2397,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "install_id": {
+          "name": "install_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delegation_id": {
+          "name": "delegation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2406,8 +2418,38 @@
         }
       },
       "indexes": {
-        "agent_group_connection_access_connection_agent_uq": {
-          "name": "agent_group_connection_access_connection_agent_uq",
+        "agent_group_connection_access_install_uq": {
+          "name": "agent_group_connection_access_install_uq",
+          "columns": [
+            {
+              "expression": "install_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_group_connection_access_delegation_uq": {
+          "name": "agent_group_connection_access_delegation_uq",
+          "columns": [
+            {
+              "expression": "delegation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_group_connection_access_connection_agent_idx": {
+          "name": "agent_group_connection_access_connection_agent_idx",
           "columns": [
             {
               "expression": "connection_id",
@@ -2422,7 +2464,7 @@
               "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2482,12 +2524,43 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "agent_group_connection_access_install_id_tool_connection_installs_id_fk": {
+          "name": "agent_group_connection_access_install_id_tool_connection_installs_id_fk",
+          "tableFrom": "agent_group_connection_access",
+          "tableTo": "tool_connection_installs",
+          "columnsFrom": [
+            "install_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_group_connection_access_delegation_id_connection_grant_delegations_id_fk": {
+          "name": "agent_group_connection_access_delegation_id_connection_grant_delegations_id_fk",
+          "tableFrom": "agent_group_connection_access",
+          "tableTo": "connection_grant_delegations",
+          "columnsFrom": [
+            "delegation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "agent_group_connection_access_one_target_check": {
+          "name": "agent_group_connection_access_one_target_check",
+          "value": "num_nonnulls(\"agent_group_connection_access\".\"install_id\", \"agent_group_connection_access\".\"delegation_id\") = 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.agent_group_connections": {
