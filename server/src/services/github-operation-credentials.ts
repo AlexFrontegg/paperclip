@@ -114,6 +114,17 @@ async function allowsGitHubCredentialExport(
   );
 }
 
+/** A run started for a guest or reviewed author, or any run of an agent whose bot turns on read-only GitHub. */
+export async function isRunGitHubBotScoped(
+  db: Db,
+  input: { companyId: string; agentId: string; runId: string; issueId: string | null },
+) {
+  return Boolean(
+    (await githubReadOnlyAgentBotConnection(db, input)) ??
+      (await githubGuestBotConnectionForSession(db, input)),
+  );
+}
+
 /** A bot-scoped run brokers the bot's read-only token, so launchers and native sessions treat it as a managed identity. */
 export async function resolveRunGitHubIdentitySelection(
   db: Db,
@@ -125,12 +136,8 @@ export async function resolveRunGitHubIdentitySelection(
     responsibleUserId: string | null;
   },
 ) {
-  // A run started for a guest or reviewed author, or any run of an agent whose bot
-  // turns on read-only GitHub, never receives a person's or the host's GitHub access.
-  const botScoped = Boolean(
-    (await githubReadOnlyAgentBotConnection(db, input)) ??
-      (await githubGuestBotConnectionForSession(db, input)),
-  );
+  // A bot-scoped run never receives a person's or the host's GitHub access.
+  const botScoped = await isRunGitHubBotScoped(db, input);
   const selection = await resolveManagedGitHubIdentitySelection(db, input.companyId, {
     agentId: input.agentId,
     responsibleUserId: botScoped ? null : input.responsibleUserId,

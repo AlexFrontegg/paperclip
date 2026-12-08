@@ -73,6 +73,7 @@ import { lockToolConnectionRuntimeInputs, toolAccessService } from "./tool-acces
 import { toolAccessPolicyService } from "./tool-access-policy.js";
 import { captureRunIdentity } from "./run-identity.js";
 import { resolveManagedGitHubIdentitySelection } from "./git-credentials.js";
+import { isRunGitHubBotScoped } from "./github-operation-credentials.js";
 import { restConnectorFor } from "./connectors/rest-registry.js";
 
 type ConnectionRunClaims = Pick<RuntimeToolsTokenClaims, "sub" | "company_id" | "run_id" | "responsible_user_id">;
@@ -1602,6 +1603,8 @@ export function connectionIntentService(db: Db) {
         sql`coalesce(${heartbeatRuns.contextSnapshot}->>'issueId', ${heartbeatRuns.contextSnapshot}->>'taskId', ${heartbeatRuns.nativeIssueId}::text) = ${context.issue.id}`,
       )).orderBy(desc(heartbeatRuns.createdAt)).limit(1);
       if (latest?.id !== run.id) return null;
+      // A bot-scoped run never gets a person's GitHub, so asking that person to connect it cannot help.
+      if (await isRunGitHubBotScoped(db, { companyId: run.companyId, agentId: run.agentId, runId: run.id, issueId: context.issue.id })) return null;
       const [pendingGitHub] = await db.select({ id: issueThreadInteractions.id }).from(issueThreadInteractions).where(and(
         eq(issueThreadInteractions.companyId, run.companyId),
         eq(issueThreadInteractions.issueId, context.issue.id),

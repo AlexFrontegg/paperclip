@@ -12,6 +12,7 @@ env:
   PAPERCLIP_VITEST_RETRY: ${{ inputs.full && '0' || '1' }}
   PAPERCLIP_CI_EXCLUDE_NIGHTLY: ${{ inputs.full && '0' || '1' }}
   PAPERCLIP_CI_FULL: ${{ inputs.full && '1' || '0' }}
+  PAPERCLIP_CI_NIGHTLY_SUITES_FILE: .github/frontegg-nightly-only-suites.json
 jobs:
   policy:
     name: Repository checks

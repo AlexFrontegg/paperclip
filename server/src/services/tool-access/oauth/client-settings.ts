@@ -38,11 +38,15 @@ export function oauthClientConfig(provider: string) {
   };
 }
 
+type ConnectionMethod = AppDefinition["methods"][number];
+
 /** Marks an app whose own-OAuth-app sign-in uses the deployment's client, so setup does not ask for one. */
 export function appWithDeploymentOAuthClient<T extends AppDefinition>(app: T): T {
   const customerClientMethods = app.methods.filter(connectionMethodAcceptsCustomerOAuthClient);
   const client = oauthClientConfig(app.slug);
   if (customerClientMethods.length === 0 || !client.clientId) return app;
+  // The server refuses its own client for a method without a fixed token address, so setup must ask for one.
+  if (!customerClientMethods.every(hasFixedTokenAddress)) return app;
   if (!client.clientSecret && customerClientMethods.some((method) => method.oauthClientSecretRequired)) return app;
   return { ...app, deploymentOAuthClient: true };
 }
@@ -55,6 +59,20 @@ function httpsUrl(value: string | null | undefined): URL | null {
   } catch {
     return null;
   }
+}
+
+function fixedTokenAddress(method: ConnectionMethod) {
+  const defaults = method.defaults ?? {};
+  const fixedHosts = [defaults.serverUrl, defaults.discoveryUrl, defaults.metadataUrl, defaults.authorizationEndpoint]
+    .map((value) => httpsUrl(value))
+    .filter((url): url is URL => url !== null)
+    .map((url) => url.host.toLowerCase());
+  return { tokenEndpoint: defaults.tokenEndpoint ? httpsUrl(defaults.tokenEndpoint) : null, fixedHosts };
+}
+
+function hasFixedTokenAddress(method: ConnectionMethod): boolean {
+  const { tokenEndpoint, fixedHosts } = fixedTokenAddress(method);
+  return method.defaults?.tokenEndpoint ? tokenEndpoint !== null : fixedHosts.length > 0;
 }
 
 function instanceClientTokenUrlAllowed(
@@ -75,15 +93,10 @@ function instanceClientTokenUrlAllowed(
     return false;
   }
   if (method.auth !== "oauth" || !method.ownershipModes.includes("customer")) return false;
-  const defaults = method.defaults ?? {};
-  if (defaults.tokenEndpoint) {
-    return httpsUrl(defaults.tokenEndpoint)?.href === target.href;
+  if (method.defaults?.tokenEndpoint) {
+    return fixedTokenAddress(method).tokenEndpoint?.href === target.href;
   }
-  const fixedHosts = [defaults.serverUrl, defaults.discoveryUrl, defaults.metadataUrl, defaults.authorizationEndpoint]
-    .map((value) => httpsUrl(value))
-    .filter((url): url is URL => url !== null)
-    .map((url) => url.host.toLowerCase());
-  return fixedHosts.includes(target.host.toLowerCase());
+  return fixedTokenAddress(method).fixedHosts.includes(target.host.toLowerCase());
 }
 
 const REFUSED_DEPLOYMENT_CLIENT_MESSAGE =

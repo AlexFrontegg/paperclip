@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   agents,
   authUsers,
+  chatEndpoints,
+  chatGitHubConfigurations,
   companies,
   companyMemberships,
   connectionGrants,
@@ -616,6 +618,55 @@ describeEmbeddedPostgres("automatic GitHub connection card on unconfigured git a
     ));
     expect(cards).toHaveLength(1);
     expect(cards[0]?.status).toBe("rejected");
+  });
+
+  it("does not ask a person to connect GitHub for a run of an agent whose GitHub bot is read-only", async () => {
+    const botRun = await seedTaskAndRun({
+      status: "succeeded",
+      events: [
+        toolExecutionEvent({
+          name: "git push origin HEAD",
+          output: "remote: Permission to acme/private-repo.git denied to paperclip-bot[bot].\nfatal: unable to access 'https://github.com/acme/private-repo.git/': The requested URL returned error: 403\n",
+        }),
+      ],
+    });
+    const [application] = await db.insert(toolApplications).values({
+      companyId: botRun.companyId,
+      applicationKey: randomUUID(),
+      name: "GitHub bot",
+      type: "mcp_http",
+      metadata: {},
+    }).returning();
+    const [connection] = await db.insert(toolConnections).values({
+      companyId: botRun.companyId,
+      applicationId: application!.id,
+      uid: `github-bot-${randomUUID()}`,
+      name: "GitHub bot",
+      transport: "mcp_remote",
+      authKind: "oauth",
+      credentialPolicy: "shared",
+      enabled: true,
+      status: "active",
+      config: {},
+    }).returning();
+    const [endpoint] = await db.insert(chatEndpoints).values({
+      companyId: botRun.companyId,
+      connectionId: connection!.id,
+      provider: "github",
+      publicId: randomUUID(),
+      assignedAgentId: botRun.agentId,
+      status: "active",
+    }).returning();
+    await db.insert(chatGitHubConfigurations).values({
+      endpointId: endpoint!.id,
+      companyId: botRun.companyId,
+      configuration: { agentReadOnlyGitHub: true } as never,
+      updatedByUserId: userId,
+    });
+
+    expect(await connectionIntentService(db).requestForRunGitHubAuthFailure(botRun.runId)).toBeNull();
+    const cards = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, botRun.issueId));
+    expect(cards).toEqual([]);
   });
 
   it("does not create a card when GitHub is already usable for the agent or when using host credentials", async () => {

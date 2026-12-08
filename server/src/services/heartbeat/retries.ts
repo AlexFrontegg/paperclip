@@ -681,9 +681,14 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
       preserveWakeContext?: boolean;
     },
   ) {
-    if (isProviderQuotaActionRequired(run, opts?.now)) return { outcome: "not_scheduled" as const,
+    const providerQuotaActionRequired = isProviderQuotaActionRequired(run, opts?.now);
+    const providerQuotaActionRequiredResult = {
+      outcome: "not_scheduled" as const,
       reason: "Review the provider account's billing and usage allowance before retrying.",
-      issueId: readNonEmptyString(run.contextSnapshot?.issueId) };
+      issueId: readNonEmptyString(run.contextSnapshot?.issueId),
+    };
+    // The usage-limit fallback can still take a quota failure that needs a person; it decides below.
+    if (providerQuotaActionRequired && !readUsageLimitFallbackConfig(agent.runtimeConfig)) return { ...providerQuotaActionRequiredResult };
     const preparation = parseObject(run.resultJson?.executionRecovery);
     if (typeof preparation.preparationSettledAt === "string" && await isInterruptedNativePreparation(db, run)) {
       const children = await db.select().from(heartbeatRuns).where(and(
@@ -919,6 +924,8 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
       fallbackReason === "provider_quota" && usageLimitFallback && !usageLimitFallback.activated && usageLimitFallback.reason === "already_on_fallback"
         ? (await readAgentUsageLimitFallbackState(db, agent.id))?.activeUntil ?? now.toISOString()
         : undefined;
+    const fallbackTakesQuotaRetry = usageLimitFallback?.activated || primaryBackAt !== undefined || runnerTurnHandedToFallback(run);
+    if (providerQuotaActionRequired && !fallbackTakesQuotaRetry) return { ...providerQuotaActionRequiredResult };
     const retryNotBefore =
       primaryBackAt && (!transientRetryNotBefore || Date.parse(primaryBackAt) < transientRetryNotBefore.getTime())
         ? new Date(primaryBackAt)

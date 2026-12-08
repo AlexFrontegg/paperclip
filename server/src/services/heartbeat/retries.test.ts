@@ -403,6 +403,13 @@ describePostgres("heartbeat retry module database wiring", () => {
       expect(await boundRetries().retries.handleUsageLimitFallbackAccountFailure(run, agent)).toBe(true);
     });
 
+    it("schedules the fallback's turn for a usage limit that gives no reset time", async () => {
+      const billingRefusal: ProviderFailure = { ...codexUsageLimit, message: "Credit balance is too low", providerCode: undefined };
+      const { companyId, agent, run } = await runnerFixture({ providerFailure: billingRefusal, handedOff: true });
+      expect(await boundRetries().retries.handleUsageLimitFallbackAccountFailure(run, agent)).toBe(true);
+      expect(await retryOf(companyId, run.id)).toEqual([expect.objectContaining({ status: "scheduled_retry" })]);
+    });
+
     it("gives the fallback's turn an attempt of its own after the task used its retries", async () => {
       const { companyId, agent, run } = await runnerFixture({
         providerFailure: codexUsageLimit,

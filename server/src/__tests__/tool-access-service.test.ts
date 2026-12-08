@@ -14554,6 +14554,8 @@ describeEmbeddedPostgres("tool access service", () => {
     expect(appWithDeploymentOAuthClient(github)).not.toHaveProperty("deploymentOAuthClient");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_GITHUB_CLIENT_SECRET", "deployment-github-secret");
     expect(appWithDeploymentOAuthClient(github)).toMatchObject({ deploymentOAuthClient: true });
+    const githubWithoutFixedTokenAddress = { ...github, methods: github.methods.map((method) => ({ ...method, defaults: {} })) };
+    expect(appWithDeploymentOAuthClient(githubWithoutFixedTokenAddress)).not.toHaveProperty("deploymentOAuthClient");
 
     const company = await createCompany(db);
     const userId = `github-deployment-app-${randomUUID()}`;
