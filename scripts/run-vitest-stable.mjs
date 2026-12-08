@@ -27,8 +27,6 @@ const serializedShardDurations = loadShardDurations(
   path.join(scriptsDir, "serialized-shard-durations.json"),
 );
 const chatShardDurations = loadShardDurations(path.join(scriptsDir, "chat-shard-durations.json"));
-// Frontegg CI runs on smaller machines and lowers how many server test files overlap.
-const serverFileWorkersOverride = process.env.PAPERCLIP_VITEST_SERVER_MAX_WORKERS;
 const serverRoot = path.join(repoRoot, "server");
 const serverSrcDir = path.join(repoRoot, "server", "src");
 const serverTestsDir = path.join(repoRoot, "server", "src", "__tests__");
@@ -179,7 +177,6 @@ function selectNativeRunnerSuites(shardIndex = null, shardCount = null) {
 }
 
 function resolveWorkers(lane) {
-  if (serverFileWorkersOverride) return serverFileWorkersOverride;
   try {
     return resolveServerParallelWorkers(lane);
   } catch (error) {

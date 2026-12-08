@@ -49,13 +49,13 @@ test('the warm-up refuses to run without the cache the verifier will read', () =
 });
 
 test('public npm install verification stays in release/docker checks rather than PR Build', () => {
-  const prWorkflow = readFileSync(new URL('../../.github/archive/workflows/pr-trusted.yml', import.meta.url), 'utf8');
+  const prWorkflow = readFileSync(new URL('../../.github/workflows/pr-trusted.yml', import.meta.url), 'utf8');
   const build = prWorkflow.slice(prWorkflow.indexOf('\n  build:\n'), prWorkflow.indexOf('\n  verify_serialized_server:\n'));
   assert.ok(!build.includes('node scripts/verify-grok-npm-install.mjs'), 'PR Build skips the 4-min public npm install verifier');
   assert.ok(!build.includes('warm-public-install-npm-cache.mjs'), 'PR Build does not warm the unused public npm install cache');
-  const releaseSmoke = readFileSync(new URL('../../.github/archive/workflows/release-smoke.yml', import.meta.url), 'utf8');
+  const releaseSmoke = readFileSync(new URL('../../.github/workflows/release-smoke.yml', import.meta.url), 'utf8');
   assert.ok(releaseSmoke.includes('node scripts/verify-grok-npm-install.mjs'), 'release-smoke.yml covers verify-grok-npm-install.mjs');
-  const dockerRunner = readFileSync(new URL('../../.github/archive/workflows/docker-runner-check.yml', import.meta.url), 'utf8');
+  const dockerRunner = readFileSync(new URL('../../.github/workflows/docker-runner-check.yml', import.meta.url), 'utf8');
   assert.ok(dockerRunner.includes('node scripts/verify-grok-npm-install.mjs'), 'docker-runner-check.yml covers verify-grok-npm-install.mjs');
   const verifier = readFileSync(new URL('../verify-grok-npm-install.mjs', import.meta.url), 'utf8');
   assert.ok(verifier.includes("const cache = process.env.PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE ? resolve(process.env.PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE) : join(root, 'cache');"));

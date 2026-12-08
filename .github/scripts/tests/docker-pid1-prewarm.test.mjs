@@ -7,7 +7,7 @@ import path from "node:path";
 import { imageMetadata } from "../../../scripts/docker-image-metadata.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../..");
-const workflow = readFileSync(path.join(root, ".github/archive/workflows/docker.yml"), "utf8");
+const workflow = readFileSync(path.join(root, ".github/workflows/docker.yml"), "utf8");
 const scriptPath = path.join(root, "scripts/docker-pid1-prewarm.sh");
 
 function writeExecutable(file, content) {

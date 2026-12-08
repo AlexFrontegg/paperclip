@@ -8,7 +8,7 @@ import test from "node:test";
 import { planTasks } from "../../.github/scripts/ci-plan.mjs";
 import { refineTestPlan } from "./test-selection-plan.mjs";
 
-const workflow = readFileSync(".github/archive/workflows/pr-trusted.yml", "utf8");
+const workflow = readFileSync(".github/workflows/pr-trusted.yml", "utf8");
 const block = (job) => workflow.split(`\n  ${job}:\n`)[1].split(/\n  [a-z0-9_]+:\n/)[0];
 const plan = planTasks({ config: JSON.parse(readFileSync("turbo.json", "utf8")),
   lanes: JSON.parse(readFileSync(".github/ci-task-matrix.json", "utf8")), paths: ["ui/src/pages/Inbox.tsx"] });

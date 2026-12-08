@@ -214,7 +214,7 @@ test('the real CLI prepares without TestOps credentials and retains closed faile
   assert.deepEqual(JSON.parse(await readFile(path.join(state, 'once-upload_case.json'))),
     { stage: 'upload_case', status: 'STARTED_NO_AUTOMATIC_RESEND' });
   assert.doesNotMatch(captured + JSON.stringify(receipt), /SYNTHETIC_|ACCESS_TOKEN/);
-  const yaml = await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8');
+  const yaml = await readFile(new URL('../../.github/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8');
   for (const filename of ['publication.json', 'failure.json', 'once-upload_case.json']) {
     assert.ok(yaml.includes(`/chat-completion-testops-upload-case/${filename}`));
   }
@@ -224,8 +224,8 @@ test('the real CLI prepares without TestOps credentials and retains closed faile
 test('source host admission follows only the fixed same-commit callee with exact named caller secret references', async () => {
   const { parse } = await import('yaml');
   const { paidWorker } = await import('./chat-completion-testops-host-control.mjs');
-  const main = parse(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8'));
-  const callee = parse(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'));
+  const main = parse(await readFile(new URL('../../.github/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8'));
+  const callee = parse(await readFile(new URL('../../.github/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'));
   assert.equal(paidWorker(main, callee).environment, 'runner-e2e-private-paid');
   for (const change of [
     value => { value.jobs.chat.uses = 'foreign/repository/workflow.yml@master'; },
@@ -327,7 +327,7 @@ const pinnedDownloadPath = (resolvedPath, artifact, artifacts, isSingleArtifactD
 async function downloaded(t, selected, available = selected.cases.length, runtimeContext = context) {
   const base = await realpath(await mkdtemp(path.join(tmpdir(), 'chat-stream-download-')));
   t.after(() => rm(base, { recursive: true, force: true }));
-  const workflow = parseDocument(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8')).toJS();
+  const workflow = parseDocument(await readFile(new URL('../../.github/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8')).toJS();
   const roots = { bundle: path.join(base, 'catalog-bundles'), publication: path.join(base, 'catalog-publications') };
   const active = step => !step.if || (step.if.includes('!= null') ? selected.cases.length > 1 : selected.cases.length === 1);
   for (const role of ['bundle', 'publication']) {
@@ -469,8 +469,8 @@ test('the owning gather CLI authenticates selection and copies only unchanged pr
 });
 
 test('singleton destination uses trusted run naming; the admitted producer remains first-attempt-only', async () => {
-  const workflow = parseDocument(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8')).toJS();
-  const callee = parseDocument(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8')).toJS();
+  const workflow = parseDocument(await readFile(new URL('../../.github/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8')).toJS();
+  const callee = parseDocument(await readFile(new URL('../../.github/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8')).toJS();
   for (const role of ['bundle', 'publication']) {
     const step = workflow.jobs.verify.steps.find(step => step.with?.name?.startsWith(`chat-catalog-case-${role}-`));
     const name = step.with.name.replaceAll('${{ github.run_id }}', '987654321');

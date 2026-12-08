@@ -256,7 +256,7 @@ test('the separated selection, retained-report projection and server verificatio
 });
 
 test('workflow keeps reporting credentials and trusted code outside candidate/provider jobs', async () => {
-  const workflow = await readFile(new URL('../../.github/archive/workflows/runner-full-stack-e2e.yml', import.meta.url), 'utf8');
+  const workflow = await readFile(new URL('../../.github/workflows/runner-full-stack-e2e.yml', import.meta.url), 'utf8');
   const selectionJob = workflow.split('  testops_selection:\n')[1].split('\n  catalog:\n')[0];
   const reportingJob = workflow.split('  publish_testops:\n')[1].split('\n  publish_history:\n')[0];
   for (const block of [selectionJob, reportingJob]) {
@@ -273,7 +273,7 @@ test('workflow keeps reporting credentials and trusted code outside candidate/pr
 
 test('ordinary campaigns still run cells when the TestOps selection job is skipped', async () => {
   const { parse } = await import('yaml');
-  const { jobs } = parse(await readFile(new URL('../../.github/archive/workflows/runner-full-stack-e2e.yml', import.meta.url), 'utf8'));
+  const { jobs } = parse(await readFile(new URL('../../.github/workflows/runner-full-stack-e2e.yml', import.meta.url), 'utf8'));
   const needs = name => [jobs[name].needs ?? []].flat();
   const descends = name => needs(name).some(parent => parent === 'testops_selection' || descends(parent));
   // GitHub's implicit success() also fails on a skipped ancestor, so any job

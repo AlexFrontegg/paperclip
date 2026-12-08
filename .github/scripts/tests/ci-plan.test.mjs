@@ -18,7 +18,7 @@ const selectedTasks = (result) => new Set(Object.values(result.jobs).filter((job
   .flatMap((job) => job.matrix.include.map((entry) => entry.task)));
 
 test("trusted workflow fallbacks preserve every declared partition and command for both AWS and hosted runners", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   const fullPlan = plan(["package.json"], { forceReason: "Full suite requested by label" });
   const legacyPlan = structuredClone(fullPlan);
   for (const lane of Object.values(legacyPlan.jobs)) delete lane.hosted_matrix;
@@ -220,7 +220,7 @@ test("canary dry run, runner support, chat, docker and test-only edits select th
 });
 
 test("PR workflow keeps Build fast and passes PR-mode context to typecheck and Vitest lanes", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   const build = workflow.split("\n  build:\n")[1].split("\n  verify_serialized_server:\n")[0];
   assert.ok(!build.includes("node scripts/verify-grok-npm-install.mjs"), "PR Build must not run the 4-min public npm install verifier");
   assert.ok(!build.includes("warm-public-install-npm-cache.mjs"), "PR Build must not warm the unused public npm install cache");
@@ -242,7 +242,7 @@ test("PR workflow keeps Build fast and passes PR-mode context to typecheck and V
     assert.doesNotMatch(line, /profile_ci/, `${job} must keep profile-ci in PR mode rather than forcing PAPERCLIP_CI_FULL`);
   }
   const e2e = workflow.split("\n  e2e_shards:\n")[1].split("\n  e2e:\n")[0];
-  const releaseVerify = readFileSync(new URL(".github/archive/workflows/release-verify.yml", root), "utf8");
+  const releaseVerify = readFileSync(new URL(".github/workflows/release-verify.yml", root), "utf8");
   const releaseBuild = releaseVerify.split("\n  build:\n")[1].split("\n  runner_binary_targets:\n")[0];
   const prKey = e2e.match(/key: (e2e-ui-dist-v2-.+)/)?.[1];
   const releaseKey = releaseBuild.match(/key: (e2e-ui-dist-v2-.+)/)?.[1];
@@ -287,7 +287,7 @@ test("repository-wide guidance guards run uncached for every scanned UI file typ
     }
   }
   assert.equal(config.tasks["//#ci:typecheck"].cache, false);
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   const job = workflow.split("\n  typecheck_release_registry:\n")[1].split("\n  general_tests:\n")[0];
   assert.match(job, /\n        run: node scripts\/ci-typecheck-lane\.mjs\n/);
   assert.match(job, /\n        if: \$\{\{ hashFiles\('scripts\/ci-typecheck-lane\.mjs'\) != '' \}\}\n        run: node scripts\/ci-typecheck-lane\.mjs\n/);
@@ -387,7 +387,7 @@ test("cache-affecting definition changes force execution across successive PR pu
         .every(([, job]) => job.selected === job.total));
     }
   }
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   assert.equal((workflow.match(/force:.*\.forceReason != null/g) ?? []).length, 3);
   const action = readFileSync(new URL(".github/actions/run-ci-task/action.yml", root), "utf8");
   assert.match(action, /CI_FORCE_TASKS: \$\{\{ inputs.force \}\}/);
@@ -429,7 +429,7 @@ test("local planner reads a real Git rename and handles a missing revision conse
 });
 
 test("required aggregates reject omitted, failed and cancelled selected work", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   for (const id of ["verify", "e2e"]) {
     const block = workflow.split(`\n  ${id}:\n`)[1].split(/\n  [a-z0-9_]+:\n/)[0];
     const code = block.split("          node --input-type=module <<'NODE'\n")[1].split("\n          NODE")[0]
@@ -464,7 +464,7 @@ test("required aggregates reject omitted, failed and cancelled selected work", (
 });
 
 test("pr-trusted skips pnpm/action-setup only when pre-baked pnpm matches package.json packageManager", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   const checkBlocks = [...workflow.matchAll(/      - name: Check preinstalled pnpm\n        id: pnpm_preinstalled\n(?:        if: [^\n]+\n)?        run: \|\n((?:          [^\n]+\n)+)/g)];
   const setupMatches = workflow.match(/      - name: Setup pnpm\n        if: [^\n]*steps\.pnpm_preinstalled\.outputs\.hit != 'true'\n        uses: pnpm\/action-setup@/g) ?? [];
   const allPnpmActions = workflow.match(/uses: pnpm\/action-setup@/g) ?? [];
@@ -512,7 +512,7 @@ test("pr-trusted skips pnpm/action-setup only when pre-baked pnpm matches packag
 });
 
 test("the real routing step uses pinned trusted definitions and defaults to full on fetch failure", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/ci-routing.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/ci-routing.yml", root), "utf8");
   const block = workflow.split("      - name: Plan affected CI tasks from trusted definitions\n")[1];
   const shell = block.split("        run: |\n")[1].split("\n").map((line) => line.slice(10)).join("\n");
   const directory = mkdtempSync(path.join(tmpdir(), "ci-routing-plan-"));

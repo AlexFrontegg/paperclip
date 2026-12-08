@@ -62,7 +62,7 @@ test("invalid source refs and digests cannot reach external commands", async () 
 });
 
 test("canary reuse gates both native builds and still runs convergent promotion", () => {
-  const workflow = readFileSync(new URL("../.github/archive/workflows/docker.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../.github/workflows/docker.yml", import.meta.url), "utf8");
   const reuse = workflow.split("  reuse_canary_image:\n")[1].split("  build-and-push:\n")[0];
   assert.match(reuse, /github.repository_id == '1170821064'.*startsWith\(github.ref, 'refs\/tags\/canary\/v'\)/);
   assert.match(reuse, /node scripts\/reuse-canary-image.mjs/);

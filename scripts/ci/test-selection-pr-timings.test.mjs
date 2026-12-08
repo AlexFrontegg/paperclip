@@ -325,7 +325,7 @@ test("refresh arguments keep explicit master run IDs and add dry-run, PR body an
 });
 
 test("the refresh workflow may only commit the four timing manifests and uses the rendered PR body", () => {
-  const workflow = readFileSync(".github/archive/workflows/ci-test-durations.yml", "utf8");
+  const workflow = readFileSync(".github/workflows/ci-test-durations.yml", "utf8");
   for (const file of ["scripts/general-server-shard-durations.json", "scripts/serialized-shard-durations.json",
     "scripts/e2e-shard-durations.json", "packages/paperclip-runner/scripts/vitest-lane-durations.json"]) {
     assert.ok(workflow.split(file).length >= 3, `${file} must be both allowed and staged`);

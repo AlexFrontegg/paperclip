@@ -8,7 +8,7 @@ const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 describe("runner full-stack image_only dispatch", () => {
   it("lets image_only dispatches build the Daytona image without reaching any campaign job", async () => {
     const workflowText = await readFile(
-      path.join(repositoryRoot, ".github/archive/workflows/runner-full-stack-e2e.yml"),
+      path.join(repositoryRoot, ".github/workflows/runner-full-stack-e2e.yml"),
       "utf8",
     );
     const workflow = parseYaml(workflowText) as {

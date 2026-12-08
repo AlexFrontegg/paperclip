@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { RUNNER_IMAGE_WAIT_MINUTES } from "../../../scripts/runner-image-resolve.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const read = (name: string) => readFileSync(path.join(repoRoot, ".github", "archive", "workflows", name), "utf8");
+const read = (name: string) => readFileSync(path.join(repoRoot, ".github", "workflows", name), "utf8");
 const jobsOf = (workflow: string) => Object.fromEntries(workflow.slice(workflow.indexOf("\njobs:\n")).split(/\n(?= {2}[a-z_-]+:\n)/).slice(1)
   .map((text) => [/^ {2}([a-z_-]+):/.exec(text)![1], text]));
 const permissions = (job: string) =>

@@ -136,8 +136,7 @@ export default defineConfig({
   // intentionally not part of the default local_trusted e2e run.
   testIgnore: ["in-feed-native/**", "multi-user.spec.ts", "multi-user-authenticated.spec.ts"],
   timeout: 60_000,
-  // Asynchronous dispatch and provider startup can exceed the default on cold CI hosts.
-  expect: { timeout: process.env.CI ? 15_000 : 10_000 },
+  expect: { timeout: 10_000 },
   retries: 0,
   // Parallel-safe shards run concurrently across multiple workers; shards or
   // runs that include any spec in SERIAL_SPECS (or unfiltered full runs) fall

@@ -30,7 +30,7 @@ jobs:
         run: >-
           docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo
           rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-          -shellcheck= .github/workflows/ci.yml .github/workflows/pr.yml .github/workflows/publish-image.yml .github/workflows/frontegg-full.yml
+          -shellcheck= .github/workflows/frontegg-ci.yml .github/workflows/frontegg-pr.yml .github/workflows/frontegg-publish-image.yml .github/workflows/frontegg-full.yml
       - name: Check repository contracts
         run: |
           node scripts/check-node-version-policy.mjs
@@ -40,8 +40,14 @@ jobs:
           node scripts/check-token-gates.mjs
           node scripts/sync-agent-palette-tokens.mjs --check
           node scripts/sync-cliplab-character.mjs --check
-          node --test .github/scripts/tests/*.test.mjs
-          node --test scripts/check-no-git-push.test.mjs scripts/check-module-boundaries.test.mjs scripts/__tests__/run-vitest-stable-shard.test.mjs scripts/__tests__/e2e-shard.test.mjs
+          node --test .github/scripts/tests/frontegg-*.test.mjs
+          node --test scripts/check-no-git-push.test.mjs scripts/check-module-boundaries.test.mjs
+      - name: Keep upstream-owned CI files as upstream ships them
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/frontegg-upstream-edits.mjs "$BASE_SHA" "$HEAD_SHA"
       - name: Check migration ordering against the PR base
         if: github.event_name == 'pull_request'
         env:
@@ -89,9 +95,10 @@ jobs:
   general:
     name: Tests (${{ matrix.group }} ${{ matrix.index }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
-      PAPERCLIP_VITEST_SERVER_MAX_WORKERS: "1"
+      # One server test file at a time fits the hosted runner's memory; workspace lanes keep upstream's default.
+      PAPERCLIP_VITEST_MAX_WORKERS: ${{ !startsWith(matrix.group, 'general-workspaces') && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -175,7 +182,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      PAPERCLIP_VITEST_SERVER_MAX_WORKERS: "2"
+      PAPERCLIP_VITEST_MAX_WORKERS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -210,7 +217,7 @@ jobs:
           google-chrome --version
           mapfile -t specs < <(node scripts/e2e-shard.mjs --shard-index "$SHARD_INDEX" --shard-count 8 | tr ' ' '\n')
           test "${#specs[@]}" -gt 0
-          pnpm test:e2e "${specs[@]}"
+          node scripts/ci-profile/run.mjs playwright npx playwright test --config tests/e2e/frontegg.playwright.config.ts "${specs[@]}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always()
         with:

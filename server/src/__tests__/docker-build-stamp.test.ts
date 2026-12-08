@@ -23,11 +23,10 @@ import { runnerImageExpectationProblem } from "../../../scripts/check-runner-ima
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const dockerfile = readFileSync(path.join(repoRoot, "Dockerfile"), "utf8");
-const workflow = readFileSync(path.join(repoRoot, ".github", "workflows", "publish-image.yml"), "utf8");
-const previewWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "release.yml"), "utf8");
-const mergeGroupWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "docker-merge-group.yml"), "utf8");
-const appCheckWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "docker-app-check.yml"), "utf8");
-const upstreamStandardWorkflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "docker.yml"), "utf8");
+const workflow = readFileSync(path.join(repoRoot, ".github", "workflows", "docker.yml"), "utf8");
+const previewWorkflow = readFileSync(path.join(repoRoot, ".github", "workflows", "release.yml"), "utf8");
+const mergeGroupWorkflow = readFileSync(path.join(repoRoot, ".github", "workflows", "docker-merge-group.yml"), "utf8");
+const appCheckWorkflow = readFileSync(path.join(repoRoot, ".github", "workflows", "docker-app-check.yml"), "utf8");
 
 /**
  * Return the text of the Dockerfile stage that starts at the named target.
@@ -178,7 +177,7 @@ describe("Application image Runner", () => {
       expect(source, name).not.toMatch(/PAPERCLIP_RUNNER_(?:SOURCE_REVISION|IMAGE_PUBLICATION)/);
       if (name !== "standard" && name !== "merge group") expect(source, name).not.toMatch(/runner-artifacts|build-contexts?\b/);
     }
-    expect(upstreamStandardWorkflow.match(/runner-artifacts|build-contexts?\b/g)).toEqual(["runner-artifacts", "build-contexts"]);
+    expect(workflow.match(/runner-artifacts|build-contexts?\b/g)).toEqual(["runner-artifacts", "build-contexts"]);
     expect(mergeGroupWorkflow.match(/runner-artifacts|build-contexts?\b/g)).toEqual(["runner-artifacts", "build-contexts"]);
   });
 });

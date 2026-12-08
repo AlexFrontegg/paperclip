@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Frontegg CI runs only the ordering half of upstream's check-pr-migration-order.mjs. See doc/CI.md.
+// Frontegg CI runs only the ordering half of upstream's check-pr-migration-order.mjs, skipping base migrations a PR moves with identical SQL. See doc/CI.md.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkMigrationOrder } from './check-pr-migration-order.mjs';
@@ -33,7 +33,7 @@ export function migrationOrderBetween(baseSha, headSha, cwd = process.cwd()) {
   const movedBaseMigrations = new Set(
     [...baseBlobs].filter(([file, blob]) => !headBlobs.has(file) && addedBlobs.has(blob)).map(([file]) => file),
   );
-  return checkMigrationOrder(baseMigrationFiles, prMigrationFiles, movedBaseMigrations);
+  return checkMigrationOrder(baseMigrationFiles.filter((file) => !movedBaseMigrations.has(file)), prMigrationFiles);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

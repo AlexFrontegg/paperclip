@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const workflows = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".github", "archive", "workflows");
+const workflows = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".github", "workflows");
 const workflow = readFileSync(path.join(workflows, "merge-queue-checks.yml"), "utf8");
 const jobNames = [...workflow.matchAll(/^    name: (.+)$/gm)].map(match => match[1]);
 

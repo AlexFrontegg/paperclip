@@ -177,7 +177,7 @@ test("workspaces-c runs the db project alone and workspaces-b no longer carries 
     const entries = workflow === "pr-trusted.yml"
       ? JSON.parse(readFileSync(path.join(repoRoot, ".github/ci-task-matrix.json"), "utf8")).general_tests
         .map((entry) => ({ ...entry, keys: Object.keys(entry) }))
-      : matrixEntries(readFileSync(path.join(repoRoot, ".github", "archive", "workflows", workflow), "utf8"));
+      : matrixEntries(readFileSync(path.join(repoRoot, ".github", "workflows", workflow), "utf8"));
     // The parser must demonstrably see shard keys in this workflow, otherwise
     // the unsharded assertions below could pass for the wrong reason.
     const sharded = entries.filter(entry => entry.group === "general-workspaces-a");
@@ -507,7 +507,7 @@ test("the native-runner group shards cleanly into a complete non-overlapping par
 // partition exactly once with release_crate: true, and those lanes' package
 // script routes through the wrapper.
 test("the PR workflow wiring for the native-runner lane holds", () => {
-  const prWorkflow = readFileSync(path.join(repoRoot, ".github/archive/workflows/pr.yml"), "utf8");
+  const prWorkflow = readFileSync(path.join(repoRoot, ".github/workflows/pr.yml"), "utf8");
   assert.match(prWorkflow, /^name: PR$/m,
     "renaming pr.yml silently moves the native-runner suite back into the uncached server shards");
 

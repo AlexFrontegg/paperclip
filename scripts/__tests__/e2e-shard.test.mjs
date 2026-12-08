@@ -27,10 +27,10 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const script = path.join(repoRoot, "scripts", "e2e-shard.mjs");
 const durationsManifest = path.join(repoRoot, "scripts", "e2e-shard-durations.json");
 const playwrightConfig = path.join(repoRoot, "tests", "e2e", "playwright.config.ts");
-const prCallerWorkflow = path.join(repoRoot, ".github", "archive", "workflows", "pr.yml");
-const trustedPrWorkflowPath = ".github/archive/workflows/pr-trusted.yml";
+const prCallerWorkflow = path.join(repoRoot, ".github", "workflows", "pr.yml");
+const trustedPrWorkflowPath = ".github/workflows/pr-trusted.yml";
 const trustedPrWorkflow = path.join(repoRoot, trustedPrWorkflowPath);
-const routingWorkflow = path.join(repoRoot, ".github", "archive", "workflows", "ci-routing.yml");
+const routingWorkflow = path.join(repoRoot, ".github", "workflows", "ci-routing.yml");
 
 const ciTaskMatrixPath = path.join(repoRoot, ".github", "ci-task-matrix.json");
 const SHARD_COUNT = JSON.parse(readFileSync(ciTaskMatrixPath, "utf8")).e2e_shards.length;
@@ -49,10 +49,10 @@ function readTrustedPrWorkflow() {
   const caller = readFileSync(prCallerWorkflow, "utf8");
   assert.match(
     caller,
-    /^\s+uses: AlexFrontegg\/paperclip\/\.github\/workflows\/pr-trusted\.yml@deploy\s*$/m,
-    "pr.yml must call the trusted workflow from the fork's deploy branch",
+    /^\s+uses: paperclipai\/paperclip\/\.github\/workflows\/pr-trusted\.yml@master\s*$/m,
+    "pr.yml must call the trusted workflow from CODEOWNERS-protected master",
   );
-  // Validate proposed workflow changes locally; CI executes the merged deploy version.
+  // Validate proposed workflow changes locally; CI executes the merged master version.
   return readFileSync(trustedPrWorkflow, "utf8");
 }
 

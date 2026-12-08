@@ -267,13 +267,13 @@ test('pr command blocks a contributor lockfile change', () => {
 });
 
 test('workflows run the trust policy from trusted code and pass the verified hash to the proof refresh', () => {
-  const pr = readFileSync('.github/archive/workflows/pr-trusted.yml', 'utf8');
+  const pr = readFileSync('.github/workflows/pr-trusted.yml', 'utf8');
   assert.match(pr, /git show "\$trusted_base:\.github\/scripts\/lockfile-trust\.mjs" > "\$policy"/);
   assert.match(pr, /BASE_SHA="\$trusted_base" node "\$policy" pr/);
   assert.match(pr, /PAPERCLIP_CI_PR_AUTHOR: \$\{\{ github\.event\.pull_request\.user\.login \}\}/);
   assert.doesNotMatch(pr, /github\.head_ref != 'chore\/refresh-lockfile'/);
 
-  const refresh = readFileSync('.github/archive/workflows/refresh-lockfile.yml', 'utf8');
+  const refresh = readFileSync('.github/workflows/refresh-lockfile.yml', 'utf8');
   assert.match(refresh, /node \.github\/scripts\/lockfile-trust\.mjs merged/);
   assert.match(refresh, /--refresh --trusted-lock-sha256 "\$TRUSTED_LOCK_SHA256"/);
   assert.ok(refresh.indexOf('lockfile-trust.mjs merged') < refresh.indexOf('--trusted-lock-sha256'));
@@ -282,7 +282,7 @@ test('workflows run the trust policy from trusted code and pass the verified has
 // Run the policy job's step script, as GitHub would, against a merge commit.
 // RUNNER_TEMP is a symlink, so the policy must still recognize itself as the entry point.
 function runPolicyStep({ staleBase, githubSha, headSha, author, headRef, root }) {
-  const workflow = readFileSync('.github/archive/workflows/pr-trusted.yml', 'utf8');
+  const workflow = readFileSync('.github/workflows/pr-trusted.yml', 'utf8');
   const step = workflow.split('      - name: Block untrusted lockfile edits\n')[1];
   const lines = step.split('\n');
   const start = lines.findIndex((line) => line === '        run: |') + 1;
