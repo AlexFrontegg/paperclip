@@ -88,8 +88,8 @@ test("debug cache keys invalidate source, included inputs, deletions and compile
 });
 
 test("PRs only restore exact debug keys and only verified master pushes publish them", () => {
-  const pr = readFileSync(".github/archive/workflows/pr-trusted.yml", "utf8");
-  const release = readFileSync(".github/archive/workflows/release-verify.yml", "utf8");
+  const pr = readFileSync(".github/workflows/pr-trusted.yml", "utf8");
+  const release = readFileSync(".github/workflows/release-verify.yml", "utf8");
   const step = (source, name) => source.split(`      - name: ${name}\n`)[1]?.split("      - name:")[0];
   const reader = step(pr, "Restore the Runner debug crate (read only)");
   assert.match(reader, /actions\/cache\/restore@/);

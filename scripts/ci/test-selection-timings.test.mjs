@@ -47,7 +47,7 @@ test("only successful same-repository master push verification can supply weight
     { conclusion: "failure" }, { status: "in_progress" }, { path: ".github/workflows/pr.yml" }, { run_attempt: 0 }]) {
     assert.throws(() => validateRun({ ...run, ...override }));
   }
-  const workflow = readFileSync(".github/archive/workflows/ci-test-durations.yml", "utf8");
+  const workflow = readFileSync(".github/workflows/ci-test-durations.yml", "utf8");
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /github.ref == 'refs\/heads\/master'/);
   assert.doesNotMatch(workflow, /pull_request_target|runs-on\/fleet|--force/);

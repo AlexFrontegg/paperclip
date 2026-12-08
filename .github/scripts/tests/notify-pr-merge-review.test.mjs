@@ -238,7 +238,7 @@ test("command failures cannot print a private URL, token, or event payload", () 
 });
 
 test("workflow uses read permissions, a protected environment, trusted checkout, and optional delivery", () => {
-  const workflow = readFileSync(".github/archive/workflows/pr-merge-review.yml", "utf8");
+  const workflow = readFileSync(".github/workflows/pr-merge-review.yml", "utf8");
   assert.match(workflow, /environment: pr-merge-review/);
   assert.match(workflow, /ref: \$\{\{ github.sha \}\}/);
   assert.match(workflow, /persist-credentials: false/);
@@ -266,7 +266,7 @@ function jobCondition(expression) {
 }
 
 test("workflow skips non-final events before runner allocation and collapses bursts per PR head", () => {
-  const workflow = readFileSync(".github/archive/workflows/pr-merge-review.yml", "utf8");
+  const workflow = readFileSync(".github/workflows/pr-merge-review.yml", "utf8");
   const triggers = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("\npermissions:"));
   // Exactly these trigger kinds; check_run and status cannot be filtered at the trigger level.
   assert.deepEqual([...triggers.matchAll(/^ {2}([a-z_]+):/gm)].map((match) => match[1]),
@@ -306,7 +306,7 @@ test("workflow skips non-final events before runner allocation and collapses bur
 });
 
 test("API probe uses the same read permissions without private webhook access", () => {
-  const probe = readFileSync(".github/archive/workflows/pr-review-api-access.yml", "utf8");
+  const probe = readFileSync(".github/workflows/pr-review-api-access.yml", "utf8");
   for (const permission of ["actions", "checks", "contents", "pull-requests", "statuses"]) {
     assert.ok(probe.includes(`  ${permission}: read`));
   }

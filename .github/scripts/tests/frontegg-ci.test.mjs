@@ -1,21 +1,23 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { checkDockerHubRepository } from "../../../scripts/ci/dockerhub-repository.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
-const ci = read(".github/workflows/ci.yml");
-const pr = read(".github/workflows/pr.yml");
-const docker = read(".github/workflows/publish-image.yml");
+const ci = read(".github/workflows/frontegg-ci.yml");
+const pr = read(".github/workflows/frontegg-pr.yml");
+const docker = read(".github/workflows/frontegg-publish-image.yml");
 const full = read(".github/workflows/frontegg-full.yml");
 const jobs = (source) => new Map([...source.split(/^jobs:\n/m)[1].matchAll(/^  ([a-z_][a-z_0-9]*):\n([\s\S]*?)(?=^  [a-z_][a-z_0-9]*:\n|(?![\s\S]))/gm)]
   .map(([, name, body]) => [name, body]));
 
 test("active workflows are repository-owned and verification receives no external credentials", () => {
-  assert.deepEqual(readdirSync(`${root}.github/workflows`).sort(), ["ci.yml", "frontegg-full.yml", "pr.yml", "publish-image.yml"]);
+  const activeWorkflows = spawnSync("git", ["ls-files", ".github/workflows"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  assert.deepEqual(activeWorkflows.sort(), [".github/workflows/frontegg-ci.yml", ".github/workflows/frontegg-full.yml",
+    ".github/workflows/frontegg-pr.yml", ".github/workflows/frontegg-publish-image.yml"], "upstream workflows stay in .github/archive");
   for (const source of [ci, pr, docker, full]) {
     assert.doesNotMatch(source, /uses: (?:paperclipai|AlexFrontegg)\/paperclip\/|runs-on\/fleet=|refs\/heads\/master|secrets:\s*inherit/);
   }
@@ -23,7 +25,7 @@ test("active workflows are repository-owned and verification receives no externa
   assert.doesNotMatch(pr, /^\s+branches:/m, "stacked pull requests must get CI too");
   assert.match(ci, /node \.github\/scripts\/frontegg-migration-order\.mjs /);
   assert.doesNotMatch(ci, /check-pr-migration-order\.mjs/, "upstream's compatibility check fails every sync");
-  assert.match(pr, /if: \$\{\{ !github\.event\.pull_request\.draft \}\}\n\s+uses: \.\/\.github\/workflows\/ci.yml/);
+  assert.match(pr, /if: \$\{\{ !github\.event\.pull_request\.draft \}\}\n\s+uses: \.\/\.github\/workflows\/frontegg-ci.yml/);
 });
 
 test("pull requests retry a contention flake once, and the full suite runs nightly and on upstream syncs", () => {
@@ -33,7 +35,7 @@ test("pull requests retry a contention flake once, and the full suite runs night
   assert.match(settings, /PAPERCLIP_CI_FULL: \$\{\{ inputs\.full && '1' \|\| '0' \}\}/);
   assert.match(pr, /full: \$\{\{ startsWith\(github\.head_ref, 'sync-upstream'\) \}\}/);
   assert.match(full, /schedule:/);
-  assert.match(full, /uses: \.\/\.github\/workflows\/ci\.yml\n\s+with:\n\s+full: true/);
+  assert.match(full, /uses: \.\/\.github\/workflows\/frontegg-ci\.yml\n\s+with:\n\s+full: true/);
   assert.doesNotMatch(jobs(docker).get("verify"), /full:/, "publishing verifies the pull request suite");
 });
 
@@ -105,7 +107,7 @@ test("active general shards cover every server test once including the explicit 
 
 test("registry jobs depend on successful authorization, source checks, and image smoke", () => {
   const all = jobs(docker);
-  assert.match(all.get("verify"), /needs: authorize\n\s+uses: \.\/\.github\/workflows\/ci.yml/);
+  assert.match(all.get("verify"), /needs: authorize\n\s+uses: \.\/\.github\/workflows\/frontegg-ci.yml/);
   assert.match(all.get("build"), /needs: \[authorize, verify\]/);
   assert.match(all.get("publish"), /needs: \[authorize, verify, build\]/);
   const guard = all.get("authorize");
@@ -126,6 +128,34 @@ test("registry jobs depend on successful authorization, source checks, and image
   assert.doesNotMatch(build, /secrets\.(?:NPM|OPENAI|ANTHROPIC)|NPM_TOKEN|no-frozen-lockfile/);
   assert.match(all.get("publish"), /\[\[ "\$current" == "\$GITHUB_SHA" \]\]/);
   assert.match(all.get("publish"), /--tag "\$DOCKERHUB_IMAGE:latest" "\$DOCKERHUB_IMAGE@\$digest"/);
+});
+
+test("publication keeps one deploy lane, a reaping smoke, and the build commit stamp", () => {
+  assert.match(docker, /^concurrency:\n  group: frontegg-docker-deploy\n  cancel-in-progress: false$/m);
+  assert.match(read("scripts/ci/docker-image-smoke.sh"), /sh -s < scripts\/assert-orphan-reaping\.sh/);
+  assert.doesNotMatch(jobs(docker).get("build"), /PAPERCLIP_RUNNER_(?:SOURCE_REVISION|IMAGE_PUBLICATION)/);
+});
+
+test("upstream's tests read upstream's workflows from the archive, never from an active workflow", () => {
+  const staging = spawnSync("bash", [".github/scripts/frontegg-stage-upstream-workflows.sh"], { cwd: root, encoding: "utf8" });
+  assert.equal(staging.status, 0, staging.stderr);
+  const untracked = spawnSync("git", ["ls-files", "--others", "--exclude-standard", ".github/workflows"], { cwd: root, encoding: "utf8" })
+    .stdout.split("\n").filter(Boolean);
+  try {
+    const archived = spawnSync("git", ["ls-files", ".github/archive/workflows"], { cwd: root, encoding: "utf8" }).stdout
+      .split("\n").filter(Boolean).map((file) => file.replace(".github/archive/workflows/", ".github/workflows/"));
+    assert.deepEqual(untracked.sort(), archived.sort());
+    for (const file of untracked) assert.equal(read(file), read(file.replace(".github/workflows/", ".github/archive/workflows/")));
+    assert.equal(read(".github/workflows/frontegg-ci.yml"), ci, "staging never overwrites a Frontegg workflow");
+  } finally {
+    for (const file of untracked) rmSync(`${root}${file}`);
+  }
+  assert.match(read(".github/actions/setup-paperclip/action.yml"), /run: bash \.github\/scripts\/frontegg-stage-upstream-workflows\.sh/);
+  const policy = jobs(ci).get("policy");
+  assert.doesNotMatch(policy, /frontegg-stage-upstream-workflows/, "repository contracts check only the workflows that run here");
+  assert.match(policy, /node --test \.github\/scripts\/tests\/frontegg-\*\.test\.mjs/);
+  assert.match(policy, /node \.github\/scripts\/frontegg-upstream-edits\.mjs "\$BASE_SHA" "\$HEAD_SHA"/);
+  assert.match(jobs(ci).get("e2e"), /--config tests\/e2e\/frontegg\.playwright\.config\.ts/);
 });
 
 test("source checks and images share a frozen lockfile without npm credentials", () => {

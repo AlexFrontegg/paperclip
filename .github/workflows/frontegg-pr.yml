@@ -10,6 +10,6 @@ concurrency:
 jobs:
   ci:
     if: ${{ !github.event.pull_request.draft }}
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/frontegg-ci.yml
     with:
       full: ${{ startsWith(github.head_ref, 'sync-upstream') }}

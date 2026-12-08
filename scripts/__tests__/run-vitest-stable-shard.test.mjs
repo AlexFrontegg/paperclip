@@ -168,7 +168,7 @@ test("workspaces-c runs the db project alone and workspaces-b no longer carries 
     const entries = workflow === "pr-trusted.yml"
       ? JSON.parse(readFileSync(path.join(repoRoot, ".github/ci-task-matrix.json"), "utf8")).general_tests
         .map((entry) => ({ ...entry, keys: Object.keys(entry) }))
-      : matrixEntries(readFileSync(path.join(repoRoot, ".github", "archive", "workflows", workflow), "utf8"));
+      : matrixEntries(readFileSync(path.join(repoRoot, ".github", "workflows", workflow), "utf8"));
     // The parser must demonstrably see shard keys in this workflow, otherwise
     // the unsharded assertions below could pass for the wrong reason.
     const sharded = entries.filter(entry => entry.group === "general-workspaces-a");
@@ -449,13 +449,18 @@ test("the native-runner lane runs exactly the cargo-dependent suites", () => {
   ]);
 });
 
+test("shard flags are rejected for the native-runner group", () => {
+  const result = dryRun(["--mode", "general", "--group", "general-server-native-runner", "--shard-index", "0", "--shard-count", "2"]);
+  assert.notEqual(result.status, 0, "the native-runner lane is a single suite and must not accept shard flags");
+});
+
 // The PR-side exclusion above is safe only while the wiring it assumes holds:
 // pr.yml (the caller whose name reusable pr-trusted.yml jobs see as
 // GITHUB_WORKFLOW) is named PR, the package vitest lanes cover every
 // partition exactly once, exactly one lane runs the native-runner group, and
 // those lanes' package script routes through the wrapper.
 test("the PR workflow wiring for the native-runner lane holds", () => {
-  const prWorkflow = readFileSync(path.join(repoRoot, ".github/archive/workflows/pr.yml"), "utf8");
+  const prWorkflow = readFileSync(path.join(repoRoot, ".github/workflows/pr.yml"), "utf8");
   assert.match(prWorkflow, /^name: PR$/m,
     "renaming pr.yml silently moves the native-runner suite back into the uncached server shards");
 

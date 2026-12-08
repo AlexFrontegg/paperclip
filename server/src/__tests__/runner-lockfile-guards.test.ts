@@ -83,7 +83,7 @@ describe("application image lockfile check", () => {
     expect(stage).toContain(`Run this command in the checkout, then build again: ${LOCKFILE_REFRESH_COMMAND}" >&2;`);
     expect(stage).toMatch(/exit 1; \}\n/);
     for (const workflow of ["docker.yml", "docker-merge-group.yml", "docker-app-check.yml"]) {
-      expect(read(".github", "archive", "workflows", workflow), workflow).toContain(`          ${LOCKFILE_REFRESH_COMMAND}\n`);
+      expect(read(".github", "workflows", workflow), workflow).toContain(`          ${LOCKFILE_REFRESH_COMMAND}\n`);
     }
   });
 });
@@ -179,7 +179,7 @@ describe("beta and stable release lockfile check", () => {
     ["preview_stable", "needs.preflight_stable.outputs.sha", "args=(stable --skip-verify --dry-run)"],
     ["publish_stable", "needs.preflight_stable.outputs.sha", "args=(stable --skip-verify)"],
   ])("runs in %s at the commit the release is built from", (job, sha, args) => {
-    const workflow = read(".github", "archive", "workflows", "release.yml");
+    const workflow = read(".github", "workflows", "release.yml");
     const start = workflow.indexOf(`\n  ${job}:\n`);
     expect(start).toBeGreaterThanOrEqual(0);
     const rest = workflow.slice(start + 1);
