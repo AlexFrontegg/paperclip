@@ -8,6 +8,7 @@ import { drainHeartbeatRunsToQuiescence } from "./helpers/drain-heartbeat-runs.j
 import { getServerAdapter, registerServerAdapter, unregisterServerAdapter } from "../adapters/index.ts";
 import * as connectionIntents from "../services/connection-intents.js";
 import { heartbeatService } from "../services/heartbeat.ts";
+import { taskInterruptionPresentation } from "../services/task-interruption-presentation.js";
 import {
   activateUsageLimitFallback,
   clearUsageLimitFallbackState,
@@ -175,6 +176,7 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
         const failure = codexFailures.shift();
         if (failure) return failedExecution(failure);
         if (!codexErrorCode) return { exitCode: 0, signal: null, timedOut: false, sessionId: "codex-fallback-session" };
+        if (codexErrorCode === "credit_balance") return creditBalanceExhausted();
         if (codexErrorCode === "provider_quota") {
           return {
             exitCode: 1,
@@ -577,6 +579,30 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     expect(dispatchOf(failed)?.lane).toBe("fallback");
     const retry = await retryOf(run!.id);
     expect(retry.scheduledRetryAt!.toISOString()).toBe(primaryBackAt);
+  });
+
+  it("shows the wait for the primary, not a billing request, when the fallback account runs out of credit", async () => {
+    const agent = await seedAgent();
+    const primaryBackAt = "2030-04-22T18:00:00.000Z";
+    await activeFallback(agent, primaryBackAt);
+    codexErrorCode = "credit_balance";
+    const [company] = await db.select().from(companies).where(eq(companies.id, agent.companyId));
+    const [issue] = await db.insert(issues).values({
+      companyId: agent.companyId,
+      title: "Task on the fallback",
+      status: "in_progress",
+      priority: "medium",
+      assigneeAgentId: agent.id,
+      issueNumber: 1,
+      identifier: `${company!.issuePrefix}-1`,
+    }).returning();
+
+    const run = await heartbeat.wakeup(agent.id, { source: "automation", triggerDetail: "system", contextSnapshot: { issueId: issue!.id } });
+    const failed = await waitForRun(run!.id);
+    expect(dispatchOf(failed)?.lane).toBe("fallback");
+    const retry = await retryOf(run!.id);
+    expect(retry.scheduledRetryAt!.toISOString()).toBe(primaryBackAt);
+    expect(await taskInterruptionPresentation(db, issue!)).toMatchObject({ state: "retry_scheduled", nextRetryAt: primaryBackAt, userAction: null });
   });
 
   /** A primary-lane Runner turn that stopped on Claude's session limit. */
