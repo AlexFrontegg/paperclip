@@ -554,6 +554,7 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
       resultJson: { providerFailure: {
         schema: "paperclip.provider-failure.v1", provider: "anthropic", phase: "turn", category: "quota_exhausted",
         message: "ACP agent reported a terminal limit failure.\nYou've hit your session limit", retryability: "requires_action",
+        retryAt: new Date(finishedAt.getTime() + 3 * 60 * 60_000).toISOString(),
       } },
     });
   }

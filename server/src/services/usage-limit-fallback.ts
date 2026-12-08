@@ -22,7 +22,7 @@ import {
 import { AI_AUTH_ENV_KEYS } from "./ai-connection-runtime.js";
 import { isAiAuthenticationFailure } from "./ai-auth-failure.js";
 import { aiConnectionService } from "./ai-connections.js";
-import { agentProviderLimitCooldown } from "./native-runtime/native-startup-retry.js";
+import { agentProviderLimitCooldown, runProviderLimitCredential, runProviderQuotaScope } from "./native-runtime/native-startup-retry.js";
 
 export { RUNNER_USAGE_LIMIT_HANDOFF_KEY, USAGE_LIMIT_FALLBACK_RETURNED_AT_KEY };
 
@@ -194,6 +194,8 @@ export async function handRunnerTurnToUsageLimitFallback(db: Db, input: {
     agentId: run.agentId,
     runId: run.id,
     failure: input.providerFailure,
+    credential: runProviderLimitCredential(run.contextSnapshot),
+    quotaScope: runProviderQuotaScope(run.contextSnapshot, run.runnerProfileJson),
     now: input.now,
   });
   const activation = await activateUsageLimitFallback(db, {

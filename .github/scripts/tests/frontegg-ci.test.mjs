@@ -88,7 +88,10 @@ test("active general shards cover every server test once including the explicit 
     .flatMap(({ group, index, count }) => inventory(["--group", group, "--shard-index", index, "--shard-count", count]).selectedGeneralServerSuites);
   const native = inventory(["--group", "general-server-native-runner"]).selectedGeneralServerSuites;
   assert.match(jobs(ci).get("native_server"), /pnpm test:run:general -- --group general-server-native-runner/);
-  const actual = [...selected, ...native, "server/src/__tests__/chat-channels.integration.test.ts"];
+  const chat = matrix.filter(({ group }) => group === "general-chat")
+    .flatMap(({ group, index, count }) => inventory(["--group", group, "--shard-index", index, "--shard-count", count]).selectedChatSuites);
+  assert.ok(chat.length > 1, "the general-chat shards must run the split chat suites");
+  const actual = [...selected, ...native, ...chat];
   assert.equal(new Set(actual).size, actual.length, "server partitions must not overlap");
   assert.deepEqual(actual.sort(), full.selectedGeneralServerSuites.sort());
   for (const [group, count] of [["general-chat", 3], ["general-workspaces-a", 2]]) {
