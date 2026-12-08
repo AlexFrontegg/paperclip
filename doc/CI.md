@@ -67,7 +67,9 @@ manifest digest for deployments and rollback.
 ## Docker Hub publication
 
 `frontegg-publish-image.yml` runs after a push to `deploy`, or a manual dispatch on `deploy`.
-It verifies the triggering commit using the same `frontegg-ci.yml` before building.
+It verifies the triggering commit with the same `frontegg-ci.yml` while it builds the image.
+The build pushes only untagged digests; the `sha-` and `latest` tags wait for both to pass.
+If a test lane fails, rerun the failed jobs: the built digests are reused, not rebuilt.
 Dispatching on another branch or from a different repository fails authorization.
 There is no application/infrastructure rollout in this workflow.
 

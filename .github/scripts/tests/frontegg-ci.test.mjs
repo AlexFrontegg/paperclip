@@ -108,7 +108,7 @@ test("active general shards cover every server test once including the explicit 
 test("registry jobs depend on successful authorization, source checks, and image smoke", () => {
   const all = jobs(docker);
   assert.match(all.get("verify"), /needs: authorize\n\s+uses: \.\/\.github\/workflows\/frontegg-ci.yml/);
-  assert.match(all.get("build"), /needs: \[authorize, verify\]/);
+  assert.match(all.get("build"), /needs: authorize\n/);
   assert.match(all.get("publish"), /needs: \[authorize, verify, build\]/);
   const guard = all.get("authorize");
   const script = guard.split("        run: |\n")[1].split("\n").map((line) => line.replace(/^ {10}/, "")).join("\n");

@@ -33,7 +33,7 @@ jobs:
 
   build:
     name: Build and smoke-test (${{ matrix.arch }})
-    needs: [authorize, verify]
+    needs: authorize
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
