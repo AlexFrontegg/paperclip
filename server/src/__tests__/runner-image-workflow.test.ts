@@ -14,8 +14,8 @@ import { RUNNER_IMAGE_CONTEXT_INPUTS } from "../../../scripts/runner-image-ident
  */
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const workflow = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "runner-image.yml"), "utf8");
-const mergeReview = readFileSync(path.join(repoRoot, ".github", "archive", "workflows", "pr-merge-review.yml"), "utf8");
+const workflow = readFileSync(path.join(repoRoot, ".github", "workflows", "runner-image.yml"), "utf8");
+const mergeReview = readFileSync(path.join(repoRoot, ".github", "workflows", "pr-merge-review.yml"), "utf8");
 const smoke = readFileSync(path.join(repoRoot, "docker", "runner-image", "Dockerfile.smoke"), "utf8");
 
 /** Each job's text, by name. */

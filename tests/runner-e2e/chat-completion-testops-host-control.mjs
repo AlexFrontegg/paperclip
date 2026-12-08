@@ -38,7 +38,7 @@ export async function verifyHostContract(workspace, temporaryRoot, env = process
   const definition = parse(await readFile(new URL(`../../${workflow}`, import.meta.url), 'utf8'));
   // Only the reviewed local callee at the same trusted checkout is read. A
   // workflow input or another repository/ref cannot supply the worker body.
-  const worker = full ? paidWorker(definition, parse(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'))) : definition.jobs.chat;
+  const worker = full ? paidWorker(definition, parse(await readFile(new URL('../../.github/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'))) : definition.jobs.chat;
   const paid = worker.steps.find(step => step.env?.OPENROUTER_API_KEY);
   if (paid.env.PAPERCLIP_CHAT_COMPLETION_TESTOPS !== 'v1' || paid.env.ALLURE_JOB_RUN_ID !== '${{ inputs.ALLURE_JOB_RUN_ID }}'
     || !paid.run.includes('--max-automatic-retries 0') || definition.jobs.chat.strategy['max-parallel'] !== (full ? '${{ fromJSON(needs.select.outputs.parallelism) }}' : 1)) throw new Error('Workflow host contract mismatch');

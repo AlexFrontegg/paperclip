@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // Private archive and TestOps trust boundaries for paid Runner workflows.
 // Split from workflow-security.test.ts, which owns the rest of the policy.
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
-const workflows = path.join(repositoryRoot, ".github/archive/workflows");
+const workflows = path.join(repositoryRoot, ".github/workflows");
 const environments = ["runner-e2e-private-paid", "runner-e2e-private-history"];
 
 describe("private archive and TestOps workflow trust", () => {

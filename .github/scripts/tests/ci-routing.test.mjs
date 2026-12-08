@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 
-const workflow = readFileSync(new URL("../../archive/workflows/ci-routing.yml", import.meta.url), "utf8");
+const workflow = readFileSync(new URL("../../workflows/ci-routing.yml", import.meta.url), "utf8");
 const jobs = workflow.split(/^jobs:\n/m)[1];
 
 test("authorization uses reserved capacity and runs no PR code or actions", () => {
@@ -331,7 +331,7 @@ for (const [name, vars, github, expected = "ubuntu-latest"] of placementCases) {
   });
 }
 
-const catalogWorkflow = readFileSync(new URL("../../archive/workflows/chat-catalog-testops.yml", import.meta.url), "utf8");
+const catalogWorkflow = readFileSync(new URL("../../workflows/chat-catalog-testops.yml", import.meta.url), "utf8");
 const catalogAuthorize = catalogWorkflow.split("  authorize:\n")[1].split("\n  select:\n")[0];
 const catalogContext = {
   event_name: "workflow_dispatch",
@@ -379,7 +379,7 @@ const shortJobVars = { AWS_CI_SHORT_JOBS_ENABLED: "true" };
 const ownerRun = { id: 34892728 };
 const ownRepository = { id: 1170821064 };
 
-const notifierJob = readFileSync(new URL("../../archive/workflows/pr-merge-review.yml", import.meta.url), "utf8")
+const notifierJob = readFileSync(new URL("../../workflows/pr-merge-review.yml", import.meta.url), "utf8")
   .split(/^jobs:\n/m)[1];
 const notifierEvent = (workflowRun = {}) => ({
   event_name: "workflow_run",
@@ -407,7 +407,7 @@ for (const [name, vars, github, expected = "ubuntu-latest"] of notifierPlacement
   });
 }
 
-const reviewJob = readFileSync(new URL("../../archive/workflows/commitperclip-review.yml", import.meta.url), "utf8")
+const reviewJob = readFileSync(new URL("../../workflows/commitperclip-review.yml", import.meta.url), "utf8")
   .split(/^jobs:\n/m)[1];
 const reviewEvent = (pullRequest = {}, sender = ownerRun) => ({
   event_name: "pull_request_target",
@@ -433,7 +433,7 @@ for (const [name, vars, github, expected = "ubuntu-latest"] of reviewPlacementCa
 }
 
 test("GitHub-hosted PR runs queue at most four jobs per matrix", () => {
-  const trusted = readFileSync(new URL("../../archive/workflows/pr-trusted.yml", import.meta.url), "utf8");
+  const trusted = readFileSync(new URL("../../workflows/pr-trusted.yml", import.meta.url), "utf8");
   const strategies = trusted.match(/^ {4}strategy:\n(?: {6}.*\n)+/gm) ?? [];
   assert.equal(strategies.length, 4);
   for (const strategy of strategies) {

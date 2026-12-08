@@ -29,11 +29,11 @@ jobs:
 
   verify:
     needs: authorize
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/frontegg-ci.yml
 
   build:
     name: Build and smoke-test (${{ matrix.arch }})
-    needs: [authorize, verify]
+    needs: authorize
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:

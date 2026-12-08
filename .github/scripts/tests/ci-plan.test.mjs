@@ -17,7 +17,7 @@ const selectedTasks = (result) => new Set(Object.values(result.jobs).filter((job
   .flatMap((job) => job.matrix.include.map((entry) => entry.task)));
 
 test("trusted workflow fallbacks preserve every declared partition and command", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   for (const [job, entries] of Object.entries(lanes)) {
     const block = workflow.split(`\n  ${job}:\n`)[1].split(/\n  [a-z0-9_]+:\n/)[0];
     const normalized = block.replaceAll("(needs.test_selection.outputs.plan || needs.gate.outputs.plan)", "needs.gate.outputs.plan");
@@ -61,7 +61,7 @@ test("repository-wide guidance guards run uncached for every scanned UI file typ
     }
   }
   assert.equal(config.tasks["//#ci:typecheck"].cache, false);
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   const job = workflow.split("\n  typecheck_release_registry:\n")[1].split("\n  general_tests:\n")[0];
   assert.match(job, /\n        run: node scripts\/ci-typecheck-lane\.mjs\n/);
   assert.match(job, /\n        if: \$\{\{ hashFiles\('scripts\/ci-typecheck-lane\.mjs'\) != '' \}\}\n        run: node scripts\/ci-typecheck-lane\.mjs\n/);
@@ -156,7 +156,7 @@ test("cache-affecting definition changes force execution across successive PR pu
       assert.ok(Object.values(result.jobs).every((job) => job.selected === job.total));
     }
   }
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   assert.equal((workflow.match(/force:.*\.forceReason != null/g) ?? []).length, 3);
   const action = readFileSync(new URL(".github/actions/run-ci-task/action.yml", root), "utf8");
   assert.match(action, /CI_FORCE_TASKS: \$\{\{ inputs.force \}\}/);
@@ -198,7 +198,7 @@ test("local planner reads a real Git rename and handles a missing revision conse
 });
 
 test("required aggregates reject omitted, failed and cancelled selected work", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/pr-trusted.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/pr-trusted.yml", root), "utf8");
   for (const id of ["verify", "e2e"]) {
     const block = workflow.split(`\n  ${id}:\n`)[1].split(/\n  [a-z0-9_]+:\n/)[0];
     const code = block.split("          node --input-type=module <<'NODE'\n")[1].split("\n          NODE")[0]
@@ -233,7 +233,7 @@ test("required aggregates reject omitted, failed and cancelled selected work", (
 });
 
 test("the real routing step uses pinned trusted definitions and defaults to full on fetch failure", () => {
-  const workflow = readFileSync(new URL(".github/archive/workflows/ci-routing.yml", root), "utf8");
+  const workflow = readFileSync(new URL(".github/workflows/ci-routing.yml", root), "utf8");
   const block = workflow.split("      - name: Plan affected CI tasks from trusted definitions\n")[1];
   const shell = block.split("        run: |\n")[1].split("\n").map((line) => line.slice(10)).join("\n");
   const directory = mkdtempSync(path.join(tmpdir(), "ci-routing-plan-"));

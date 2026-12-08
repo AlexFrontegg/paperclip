@@ -5,7 +5,7 @@ import os from "node:os";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { MAX_MANUAL_PRIVATE_CELLS, MANUAL_PRIVATE_EXECUTIONS } from "./manual-private-retention.js";
-const source=await readFile(new URL("../../.github/archive/workflows/runner-full-stack-e2e.yml",import.meta.url),"utf8");
+const source=await readFile(new URL("../../.github/workflows/runner-full-stack-e2e.yml",import.meta.url),"utf8");
 const jobs=YAML.parse(source).jobs;
 const step=(job:string,name:string)=>jobs[job].steps.find((row:{name?:string})=>row.name===name);
 function condition(expression:string, state:unknown){return Function("always","needs","steps",`return (${expression})`)(()=>true,(state as {needs:unknown}).needs,(state as {steps:unknown}).steps);}
