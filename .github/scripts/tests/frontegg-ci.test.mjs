@@ -137,6 +137,7 @@ test("registry jobs depend on successful authorization, source checks, and image
   assert.match(build, /platform: linux\/amd64/);
   assert.match(build, /platform: linux\/arm64/);
   assert.ok(build.indexOf("docker-image-smoke.sh") < build.indexOf("name: Export the verified digest"));
+  assert.ok(build.indexOf("data-root") < build.indexOf("docker/setup-buildx-action"), "BuildKit starts on the moved Docker storage");
   assert.doesNotMatch(build, /secrets\.(?:NPM|OPENAI|ANTHROPIC)|NPM_TOKEN|no-frozen-lockfile/);
   assert.match(all.get("publish"), /\[\[ "\$current" == "\$GITHUB_SHA" \]\]/);
   assert.match(all.get("publish"), /--tag "\$DOCKERHUB_IMAGE:latest" "\$DOCKERHUB_IMAGE@\$digest"/);
