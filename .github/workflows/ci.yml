@@ -1,8 +1,17 @@
 name: Paperclip CI
 on:
   workflow_call:
+    inputs:
+      full:
+        description: Run every suite, including long soak suites, without retries
+        type: boolean
+        default: false
 permissions:
   contents: read
+env:
+  PAPERCLIP_VITEST_RETRY: ${{ inputs.full && '0' || '1' }}
+  PAPERCLIP_CI_EXCLUDE_NIGHTLY: ${{ inputs.full && '0' || '1' }}
+  PAPERCLIP_CI_FULL: ${{ inputs.full && '1' || '0' }}
 jobs:
   policy:
     name: Repository checks
@@ -21,7 +30,7 @@ jobs:
         run: >-
           docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo
           rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-          -shellcheck= .github/workflows/ci.yml .github/workflows/pr.yml .github/workflows/publish-image.yml
+          -shellcheck= .github/workflows/ci.yml .github/workflows/pr.yml .github/workflows/publish-image.yml .github/workflows/frontegg-full.yml
       - name: Check repository contracts
         run: |
           node scripts/check-node-version-policy.mjs

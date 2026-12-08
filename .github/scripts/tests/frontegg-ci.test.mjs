@@ -10,19 +10,31 @@ const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url)
 const ci = read(".github/workflows/ci.yml");
 const pr = read(".github/workflows/pr.yml");
 const docker = read(".github/workflows/publish-image.yml");
+const full = read(".github/workflows/frontegg-full.yml");
 const jobs = (source) => new Map([...source.split(/^jobs:\n/m)[1].matchAll(/^  ([a-z_][a-z_0-9]*):\n([\s\S]*?)(?=^  [a-z_][a-z_0-9]*:\n|(?![\s\S]))/gm)]
   .map(([, name, body]) => [name, body]));
 
 test("active workflows are repository-owned and verification receives no external credentials", () => {
-  assert.deepEqual(readdirSync(`${root}.github/workflows`).sort(), ["ci.yml", "pr.yml", "publish-image.yml"]);
-  for (const source of [ci, pr, docker]) {
+  assert.deepEqual(readdirSync(`${root}.github/workflows`).sort(), ["ci.yml", "frontegg-full.yml", "pr.yml", "publish-image.yml"]);
+  for (const source of [ci, pr, docker, full]) {
     assert.doesNotMatch(source, /uses: (?:paperclipai|AlexFrontegg)\/paperclip\/|runs-on\/fleet=|refs\/heads\/master|secrets:\s*inherit/);
   }
-  for (const source of [ci, pr]) assert.doesNotMatch(source, /secrets\.|pull_request_target|contents: write|packages: write/);
+  for (const source of [ci, pr, full]) assert.doesNotMatch(source, /secrets\.|pull_request_target|contents: write|packages: write/);
   assert.doesNotMatch(pr, /^\s+branches:/m, "stacked pull requests must get CI too");
   assert.match(ci, /node \.github\/scripts\/frontegg-migration-order\.mjs /);
   assert.doesNotMatch(ci, /check-pr-migration-order\.mjs/, "upstream's compatibility check fails every sync");
   assert.match(pr, /if: \$\{\{ !github\.event\.pull_request\.draft \}\}\n\s+uses: \.\/\.github\/workflows\/ci.yml/);
+});
+
+test("pull requests retry a contention flake once, and the full suite runs nightly and on upstream syncs", () => {
+  const settings = ci.split(/^jobs:\n/m)[0];
+  assert.match(settings, /PAPERCLIP_VITEST_RETRY: \$\{\{ inputs\.full && '0' \|\| '1' \}\}/);
+  assert.match(settings, /PAPERCLIP_CI_EXCLUDE_NIGHTLY: \$\{\{ inputs\.full && '0' \|\| '1' \}\}/);
+  assert.match(settings, /PAPERCLIP_CI_FULL: \$\{\{ inputs\.full && '1' \|\| '0' \}\}/);
+  assert.match(pr, /full: \$\{\{ startsWith\(github\.head_ref, 'sync-upstream'\) \}\}/);
+  assert.match(full, /schedule:/);
+  assert.match(full, /uses: \.\/\.github\/workflows\/ci\.yml\n\s+with:\n\s+full: true/);
+  assert.doesNotMatch(jobs(docker).get("verify"), /full:/, "publishing verifies the pull request suite");
 });
 
 test("the image smoke starts the server with a bind mode the server accepts", async () => {
