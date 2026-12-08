@@ -88,7 +88,8 @@ test("active general shards cover every server test once including the explicit 
     .map(([, group, index, count]) => ({ group, index, count }));
   const inventory = (args) => {
     const result = spawnSync(process.execPath, ["scripts/run-vitest-stable.mjs", "--mode", "general", ...args, "--dry-run"], {
-      cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
+      // The partition must cover every suite, whichever suites this job's own PR mode skips.
+      cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, env: { ...process.env, PAPERCLIP_CI_FULL: "1" },
     });
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
