@@ -104,6 +104,8 @@ A custom remote MCP connection can sign in with OAuth client credentials and ren
   production images, then publishes to Docker Hub with Frontegg credentials.
 - Unused upstream workflows are preserved in `.github/archive/workflows/`.
   Do not restore them to the active directory during an upstream merge.
+- Dependabot is off: upstream's config is kept as `.github/archive/dependabot.yml`.
+  Dependency versions come from upstream releases, so do not restore it.
 - Commit `pnpm-lock.yaml` with dependency changes. CI and Docker use frozen
   installs; resolve and commit the lockfile after an upstream dependency merge.
 - [CI.md](CI.md) defines publishing configuration, required checks, and rollback.
