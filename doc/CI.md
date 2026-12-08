@@ -5,7 +5,7 @@ repository; it does not call upstream or AlexFrontegg reusable workflows.
 
 ## Pull requests
 
-`pr.yml` calls the repository-local `ci.yml` from the same commit. The workflow
+`frontegg-pr.yml` calls the repository-local `frontegg-ci.yml` from the same commit. The workflow
 checks repository policies, TypeScript, builds, general and serialized Vitest
 partitions, native Runner TypeScript/Rust contracts, native server integrations,
 browser journeys with fixture providers, and Docker build-context integrity.
@@ -13,6 +13,19 @@ It needs no Docker Hub, npm, cloud, or model-provider credentials. Draft pull
 requests skip CI; marking a pull request ready for review runs it. CI runs for a
 pull request into any branch, so a pull request stacked on another pull
 request's branch is checked too.
+
+Pull requests and image verification retry a failed Vitest test once
+(`PAPERCLIP_VITEST_RETRY=1`), as upstream's own PR CI does, and upstream's retry
+reporter prints every test that needed it. Upstream turns that on only for a
+workflow named `PR`; this fork sets it explicitly because that name also changes
+upstream's PR test grouping. `frontegg-full.yml` runs every suite without
+retries nightly and on demand, and `sync-upstream*` pull requests run it too.
+Read a red nightly before deploying the image built from that `deploy` commit.
+
+Upstream-owned files under `.github/` and `scripts/` stay as the synced release
+ships them (see `doc/FORK.md`, CI). The archived upstream workflows are copied
+into each job's checkout by `.github/scripts/frontegg-stage-upstream-workflows.sh`;
+the copies exist only on that runner, and GitHub runs only pushed workflows.
 
 Migration numbering is checked by `.github/scripts/frontegg-migration-order.mjs`,
 which runs only the ordering half of upstream's `check-pr-migration-order.mjs`.
@@ -26,7 +39,7 @@ cancellations, and skipped lanes. Configure branch protection for `deploy` to
 require the check emitted by `ci / required` (`CI required` in the job display).
 Use the exact check name shown by the first PR run. Keep the existing review
 requirement and also require code-owner review. A pull request runs the
-`ci.yml` from its own commit, so CODEOWNERS approval of `.github/**` and the CI
+`frontegg-ci.yml` from its own commit, so CODEOWNERS approval of `.github/**` and the CI
 scripts is what stops a pull request from weakening its own checks.
 
 Node 24.11 or newer, pnpm 9.15.4, and the Runner's `rust-toolchain.toml` are the
@@ -53,8 +66,10 @@ manifest digest for deployments and rollback.
 
 ## Docker Hub publication
 
-`publish-image.yml` runs after a push to `deploy`, or a manual dispatch on `deploy`.
-It verifies the triggering commit using the same `ci.yml` before building.
+`frontegg-publish-image.yml` runs after a push to `deploy`, or a manual dispatch on `deploy`.
+It verifies the triggering commit with the same `frontegg-ci.yml` while it builds the image.
+The build pushes only untagged digests; the `sha-` and `latest` tags wait for both to pass.
+If a test lane fails, rerun the failed jobs: the built digests are reused, not rebuilt.
 Dispatching on another branch or from a different repository fails authorization.
 There is no application/infrastructure rollout in this workflow.
 
@@ -104,16 +119,16 @@ The source/version and database migration labels remain attached to the images.
 ### Initial rollout
 
 This repository originally had its PR and legacy Docker workflows manually
-disabled. Enable `pr.yml` in Actions before the first validation push. The new
-`publish-image.yml` has its own workflow identity and activates on the merge
+disabled. Enable `frontegg-pr.yml` in Actions before the first validation push. The new
+`frontegg-publish-image.yml` has its own workflow identity and activates on the merge
 push to `deploy`; leave the old `docker.yml` disabled. No manual publisher
 activation is required. Require the emitted `ci / CI required` check in branch
 protection and keep the existing review requirement.
 
 ### Local checks
 
-Run `node --test .github/scripts/tests/*.test.mjs` for workflow/helper regression
-tests. Run `actionlint .github/workflows/*.yml` for workflow syntax and expression
+Run `node --test .github/scripts/tests/frontegg-*.test.mjs` for workflow/helper regression
+tests. Run `actionlint .github/workflows/frontegg-*.yml` for workflow syntax and expression
 checks. The image smoke can run locally against a stamped production build:
 
 ```sh
@@ -127,4 +142,5 @@ manifest digest. Registry permission failures remain visible and block tagging.
 Unused upstream workflows are preserved in `.github/archive/workflows/`; GitHub
 does not execute them. They include npm release/canary flows, upstream Cloud
 deployment/proofs, Storybook publication, AWS routing, and paid evaluations.
-Keep upstream syncs from restoring them to `.github/workflows/` automatically.
+Keep upstream syncs from restoring them to `.github/workflows/`: run
+`.github/scripts/frontegg-archive-upstream-workflows.mjs` on the sync branch.

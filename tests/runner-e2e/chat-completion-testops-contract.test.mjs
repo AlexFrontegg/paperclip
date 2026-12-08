@@ -13,8 +13,8 @@ import { fullCatalogCases, catalogTargetSha, catalogLauncherSha256 } from './cha
 import { paidWorker } from './chat-completion-testops-host-control.mjs';
 
 test('reusable workers bind named environment secrets without inherited or extra credentials', async () => {
-  const definition = parse(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8'));
-  const called = parse(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'));
+  const definition = parse(await readFile(new URL('../../.github/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8'));
+  const called = parse(await readFile(new URL('../../.github/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'));
   const named = { OPENROUTER_API_KEY: '${{ secrets.OPENROUTER_API_KEY }}',
     ANTHROPIC_API_KEY: '${{ secrets.ANTHROPIC_API_KEY }}', ALLURE_TOKEN: '${{ secrets.ALLURE_TOKEN }}' };
   const supported = structuredClone(definition);
@@ -120,8 +120,8 @@ test('the executable guard binds the actual original GitHub run before service o
 });
 
 test('target checkout cannot populate or overwrite the trusted helper path', async () => {
-  const definition = parse(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8'));
-  const called = parse(await readFile(new URL('../../.github/archive/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'));
+  const definition = parse(await readFile(new URL('../../.github/workflows/chat-catalog-testops.yml', import.meta.url), 'utf8'));
+  const called = parse(await readFile(new URL('../../.github/workflows/chat-catalog-testops-case.yml', import.meta.url), 'utf8'));
   const jobs = [definition.jobs.build, called.jobs.chat];
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'testops-checkout-boundary-')));
   try {

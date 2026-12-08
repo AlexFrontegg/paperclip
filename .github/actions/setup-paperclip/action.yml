@@ -26,6 +26,9 @@ runs:
     - name: Install frozen workspace dependencies
       shell: bash
       run: pnpm install --frozen-lockfile
+    - name: Put upstream's archived workflows where upstream's tests read them
+      shell: bash
+      run: bash .github/scripts/frontegg-stage-upstream-workflows.sh
     - name: Set deterministic Git fixture defaults
       shell: bash
       run: git config --global init.defaultBranch master

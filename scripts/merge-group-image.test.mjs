@@ -163,7 +163,7 @@ test("the CLI refuses to record outside a merge group or promote outside a canon
 });
 
 test("the merge-queue build has no publishing credentials or paid infrastructure", () => {
-  const workflow = readFileSync(path.join(root, ".github", "archive", "workflows", "docker-merge-group.yml"), "utf8");
+  const workflow = readFileSync(path.join(root, ".github", "workflows", "docker-merge-group.yml"), "utf8");
   const triggers = workflow.split("\non:\n")[1].split("\n\n")[0];
   assert.equal(triggers.trim(), "merge_group:", "only the merge queue triggers this build");
   assert.match(workflow, /^permissions: \{\}$/m);
@@ -182,7 +182,7 @@ test("the merge-queue build has no publishing credentials or paid infrastructure
 });
 
 test("master promotes only after proof and otherwise builds exactly as before", () => {
-  const workflow = readFileSync(path.join(root, ".github", "archive", "workflows", "docker.yml"), "utf8");
+  const workflow = readFileSync(path.join(root, ".github", "workflows", "docker.yml"), "utf8");
   const leg = workflow.split("\n  build-and-push:\n")[1].split("\n  publication_verification:\n")[0];
   const steps = leg.split(/\n(?=      - name: )/);
   const step = name => { const found = steps.find(item => item.startsWith(`      - name: ${name}\n`)); assert.ok(found, name); return found; };

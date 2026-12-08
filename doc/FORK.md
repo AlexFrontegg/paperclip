@@ -98,24 +98,30 @@ A custom remote MCP connection can sign in with OAuth client credentials and ren
 
 ## CI
 
-- `pr.yml` calls this repository's `ci.yml`; all source checks use GitHub-hosted
+- `frontegg-pr.yml` calls this repository's `frontegg-ci.yml`; all source checks use GitHub-hosted
   runners and require no publishing or provider credentials.
-- `publish-image.yml` verifies `deploy`, builds and smoke-tests native AMD64/ARM64
+- `frontegg-publish-image.yml` verifies `deploy`, builds and smoke-tests native AMD64/ARM64
   production images, then publishes to Docker Hub with Frontegg credentials.
-- Unused upstream workflows are preserved in `.github/archive/workflows/`.
-  Do not restore them to the active directory during an upstream merge.
+- `frontegg-full.yml` runs every suite without retries nightly; `sync-upstream*` pull requests run it too.
+- Upstream's CI files stay exactly as the synced release ships them, so syncs do not conflict on them.
+  Its workflows live in `.github/archive/workflows/` and never run here; each CI job copies them
+  back into its own checkout so upstream's tests read them at their usual paths. Frontegg changes
+  go in `frontegg-*` files. The PR check `frontegg-upstream-edits.mjs` fails a pull request that
+  leaves a file under `.github/` or `scripts/` different from the release recorded in
+  `.github/frontegg-upstream-release`. Known fork edits: `.github/CODEOWNERS`,
+  `.github/dependabot.yml`, and `scripts/run-vitest-stable.mjs` until the next sync.
 - Commit `pnpm-lock.yaml` with dependency changes. CI and Docker use frozen
   installs; resolve and commit the lockfile after an upstream dependency merge.
 - [CI.md](CI.md) defines publishing configuration, required checks, and rollback.
-- v2026.1202.0 ships a stale test, "shard flags are rejected for the native-runner group", although its `run-vitest-stable.mjs` accepts those flags. The fork removed it; this CI runs that group unsharded. Upstream #22974 replaces the test and fixes the sharding, so take both at the next release.
 
 ## Merging an upstream release
 
-1. Branch from `deploy` and merge the upstream tag.
+1. Branch `sync-upstream-<tag>` from `deploy` and merge the upstream tag. The branch name makes CI run the full suite.
 2. For the GitHub bot files, combine upstream's changes with `deploy`'s fork versions (`ports/github-bot` is only a reference).
 3. For the fallback, keep upstream's code and re-apply the hook points above.
 4. Type-check `server` and `ui`, and compare with upstream's own errors at the tag. The server type check skips `src/__tests__`, so a broken test merge shows up only when the test runs.
 5. Run every proving test file above in full, not filtered by test name.
 6. Migrations: take the release's migrations and journal unchanged, and move any fork-only migration after them with byte-identical SQL (`drizzle-kit generate --name <name>` for the snapshot, then restore the original SQL). The PR's "Check migration ordering" step (`.github/scripts/frontegg-migration-order.mjs`) accepts a `deploy` migration that the PR moves with identical SQL (#62), so it passes. CI runs only that ordering check, not upstream's migration compatibility check (see `doc/CI.md`), so a sync needs no admin merge.
-7. Move every new upstream workflow to `.github/archive/workflows/`, and point new tests that read a workflow file at that path.
+7. Take upstream's side for every file under `.github/` and `scripts/` except the known fork edits above. Then, before pushing, run `node .github/scripts/frontegg-archive-upstream-workflows.mjs <tag>`: it moves new upstream workflows to `.github/archive/workflows/` and records the release. Never point tests at the archive; CI copies the archived workflows back at test time.
+   - At the first release after v2026.1202.0: take upstream's `scripts/run-vitest-stable.mjs` (its `PAPERCLIP_VITEST_MAX_WORKERS` replaces the fork's `PAPERCLIP_VITEST_SERVER_MAX_WORKERS`, so rename that setting in `frontegg-ci.yml`) and drop the file from `KNOWN_FORK_EDITS`. Upstream's soak-suite list arrives too; `frontegg-ci.yml` already sets `PAPERCLIP_CI_EXCLUDE_NIGHTLY` for pull requests.
 8. Right after the deploy, turn on **Settings → Experimental → GitHub review bots** (`enableGitHubReviewBots`, off by default since v2026.1023.0). Until then the bot keeps reviewing, but its settings page redirects away and GitHub identity linking returns 403, so new members' pull requests are not reviewed.

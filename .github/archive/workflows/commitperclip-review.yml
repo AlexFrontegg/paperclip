@@ -38,7 +38,6 @@ jobs:
 
       - name: Generate commitperclip token
         id: token
-        if: github.repository == 'paperclipai/paperclip'
         run: |
           TOKEN=$(node .github/scripts/get-bot-token.mjs)
           echo "::add-mask::$TOKEN"
@@ -48,9 +47,7 @@ jobs:
 
       - name: Run quality gates
         id: quality
-        if: >-
-          github.repository == 'paperclipai/paperclip' &&
-          github.event.pull_request.user.login != 'dependabot[bot]'
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
         run: node .github/scripts/run-quality-gates.mjs
         continue-on-error: true
         env:

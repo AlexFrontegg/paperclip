@@ -20,7 +20,7 @@ const LOG_ONLY = 42277969418; // shutdown signals visible only in the job logs
 const CANCELLED_RUN = 43285064435;
 const NOISY_LOST = 43325855069;
 const CANCELLED_MESSAGE = "The operation was canceled.";
-const workflow = readFileSync(new URL("../../archive/workflows/ci-runner-loss-rerun.yml", import.meta.url), "utf8");
+const workflow = readFileSync(new URL("../../workflows/ci-runner-loss-rerun.yml", import.meta.url), "utf8");
 
 const json = (body, headers = {}) => new Response(JSON.stringify(body), {
   status: 200, headers: { "content-type": "application/json", ...headers },

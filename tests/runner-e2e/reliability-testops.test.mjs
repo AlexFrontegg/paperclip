@@ -310,7 +310,7 @@ test('a plan TestOps reports only as a job-less row is unassigned, so registrati
 });
 
 test('the workflows expose the reliability plan without new provider or reporting authority', async () => {
-  const full = parse(await readFile(new URL('../../.github/archive/workflows/runner-full-stack-e2e.yml', import.meta.url), 'utf8'));
+  const full = parse(await readFile(new URL('../../.github/workflows/runner-full-stack-e2e.yml', import.meta.url), 'utf8'));
   assert.deepEqual(full.on.workflow_dispatch.inputs.testops_plan.options, ['product-regression', 'reliability']);
   assert.equal(full.on.workflow_dispatch.inputs.testops_plan.default, 'product-regression');
   // Not run per PR or on the bounded cron: only a TestOps launch or manual dispatch selects the plan.
@@ -323,7 +323,7 @@ test('the workflows expose the reliability plan without new provider or reportin
   const opencodeSteps = full.jobs.test.steps.filter(step => /OpenCode executable|remote provider pack/.test(step.name ?? ''));
   assert.ok(opencodeSteps.length >= 3);
   assert.ok(opencodeSteps.every(step => String(step.if).includes("startsWith(matrix.profileId, 'runner-opencode')")));
-  const registration = parse(await readFile(new URL('../../.github/archive/workflows/runner-e2e-testops-registration.yml', import.meta.url), 'utf8'));
+  const registration = parse(await readFile(new URL('../../.github/workflows/runner-e2e-testops-registration.yml', import.meta.url), 'utf8'));
   assert.deepEqual(Object.keys(registration.on), ['workflow_dispatch']);
   assert.equal(registration.jobs.register.environment, 'runner-e2e-testops-reporting');
   assert.deepEqual(registration.jobs.register.needs, 'authorize');

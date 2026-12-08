@@ -36,8 +36,7 @@ const ecsTaskDefinition = JSON.parse(read("docker", "ecs-task-definition.json"))
 };
 const reapingProbe = read("scripts", "assert-orphan-reaping.sh");
 const buildTest = read("scripts", "docker-build-test.sh");
-const dockerWorkflow = read(".github", "workflows", "publish-image.yml");
-const imageSmoke = read("scripts", "ci", "docker-image-smoke.sh");
+const dockerWorkflow = read(".github", "workflows", "docker.yml");
 
 /** Every `ENTRYPOINT [...]` line in a Dockerfile, in order. */
 function entrypoints(source: string): string[] {
@@ -129,16 +128,26 @@ describe("deployment manifest parity", () => {
 describe("orphan-reaping probe", () => {
   it.each([
     ["the docker build test", buildTest],
-    ["the Docker image smoke", imageSmoke],
+    ["the Docker publish workflow", dockerWorkflow],
   ])("is exercised against a real image by %s", (_name, source) => {
     // A probe nothing runs proves nothing. The static assertions above only
     // check configuration; this is what keeps the behavioural check wired up.
     expect(source).toContain("scripts/assert-orphan-reaping.sh");
   });
 
-  it("requires the image smoke before exporting publication digests", () => {
-    expect(dockerWorkflow).toContain('bash scripts/ci/docker-image-smoke.sh "$DOCKERHUB_IMAGE@$IMAGE_DIGEST" "$GITHUB_SHA"');
-    expect(dockerWorkflow.indexOf("docker-image-smoke.sh")).toBeLessThan(dockerWorkflow.indexOf("name: Export the verified digest"));
+  it("probes each pushed platform digest before it can be published or signed", () => {
+    // The probe runs in every native build leg, before that leg exports the
+    // digest merge-and-push assembles. Publication then signs only an index
+    // whose Linux images are those probed digests, instead of pulling the
+    // image again after the exact-source gate.
+    const leg = dockerWorkflow.split("\n  build-and-push:\n")[1].split("\n  publication_verification:\n")[0];
+    const probe = leg.indexOf("- name: Verify PID 1 reaps orphaned processes");
+    expect(probe).toBeGreaterThan(leg.indexOf("- name: Build and push by digest"));
+    expect(probe).toBeLessThan(leg.indexOf("- name: Export digest"));
+    expect(leg).toContain('--platform "$PLATFORM" "$IMAGE_NAME@$IMAGE_DIGEST" sh -s < scripts/assert-orphan-reaping.sh');
+    const publisher = dockerWorkflow.split("\n  merge-and-push:\n")[1].split("\n  promote_canary_channel:\n")[0];
+    expect(publisher).toContain('standard-image-contract.mjs --resolve "$GITHUB_SHA" --verified-digests /tmp/digests');
+    expect(publisher).not.toContain("docker run");
   });
 
   it("fails closed when the orphan is never adopted by PID 1", () => {

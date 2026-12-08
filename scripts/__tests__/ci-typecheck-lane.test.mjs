@@ -145,7 +145,7 @@ test("background checks run at a lower CPU priority than the critical path", { s
 });
 
 test("the PR typecheck job runs the lane after the Runner release crate restore", () => {
-  const workflow = readFileSync(new URL("../../.github/archive/workflows/pr-trusted.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../../.github/workflows/pr-trusted.yml", import.meta.url), "utf8");
   const job = workflow.split("\n  typecheck_release_registry:\n")[1].split("\n  general_tests:\n")[0];
   const lane = job.indexOf("run: node scripts/ci-typecheck-lane.mjs");
   assert.ok(lane > job.indexOf("- name: Mark the restored Runner release crate current"));

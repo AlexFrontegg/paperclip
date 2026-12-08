@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-const workflow = readFileSync(new URL("../../archive/workflows/cloud-readiness.yml", import.meta.url), "utf8");
+const workflow = readFileSync(new URL("../../workflows/cloud-readiness.yml", import.meta.url), "utf8");
 
 test("retirement preserves exact-source verification without issuing legacy deployment readiness", () => {
   assert.match(workflow, /push:\s*\n\s*branches: \[master\]/);
@@ -15,7 +15,7 @@ test("retirement preserves exact-source verification without issuing legacy depl
   assert.doesNotMatch(proof, /^\s*(?:if:.*always\(|continue-on-error:)/m);
   assert.doesNotMatch(workflow, /Cloud deployable v1|docker-cloud.yml|cloud-readiness.mjs|^  (image|artifacts|ready):/m);
   assert.doesNotMatch(workflow, /packages: write|secrets: inherit|id-token: write|actions: write|checks: write|uses: .*@v\d\b/);
-  assert.equal(existsSync(new URL("../../archive/workflows/docker-cloud.yml", import.meta.url)), false);
+  assert.equal(existsSync(new URL("../../workflows/docker-cloud.yml", import.meta.url)), false);
 });
 
 // Owner decision (2026-11-12): the Runner chaos evals run on every admitted
@@ -39,22 +39,22 @@ test("Runner chaos evals still run but stay out of the publication gate", async 
   assert.match(jobs.verify, /runner_chaos_evals: false/);
 
   // Release callers keep the evals as a gate through the default.
-  const releaseVerify = readFileSync(new URL("../../archive/workflows/release-verify.yml", import.meta.url), "utf8");
+  const releaseVerify = readFileSync(new URL("../../workflows/release-verify.yml", import.meta.url), "utf8");
   assert.match(releaseVerify, /runner_chaos_evals:\n\s+description: [^\n]+\n\s+required: false\n\s+default: true\n\s+type: boolean/);
   assert.match(releaseVerify, /^  runner_chaos_evals:\n(?:    #[^\n]*\n)*    if: \$\{\{ !inputs.runner_binaries_only && inputs.runner_chaos_evals \}\}$/m);
   for (const file of ["release.yml", "release-smoke.yml"]) {
-    const caller = readFileSync(new URL(`../../archive/workflows/${file}`, import.meta.url), "utf8");
+    const caller = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(caller, /runner_chaos_evals:\s*false/, file);
   }
 });
 
 test("standard image provenance and independent exact-source migrators remain available", () => {
-  const docker = readFileSync(new URL("../../archive/workflows/docker.yml", import.meta.url), "utf8");
+  const docker = readFileSync(new URL("../../workflows/docker.yml", import.meta.url), "utf8");
   assert.match(docker, /target: production/);
   assert.match(docker, /type=raw,value=sha-\$\{\{ github.sha \}\}/);
   assert.match(docker, /run: node scripts\/standard-image-contract.mjs --resolve "\$GITHUB_SHA"/);
   assert.match(docker, /subject-digest: \$\{\{ steps.standard.outputs.digest \}\}/);
-  const migrator = readFileSync(new URL("../../archive/workflows/cloud-migrator-artifacts.yml", import.meta.url), "utf8");
+  const migrator = readFileSync(new URL("../../workflows/cloud-migrator-artifacts.yml", import.meta.url), "utf8");
   assert.match(migrator, /push:\s*\n\s*branches: \[master\]/);
   assert.match(migrator, /uses: actions\/attest@/);
   assert.doesNotMatch(docker, /build-and-push-cloud|docker-cloud.yml|canary-cloud/);
