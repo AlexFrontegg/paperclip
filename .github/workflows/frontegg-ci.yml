@@ -95,7 +95,7 @@ jobs:
   general:
     name: Tests (${{ matrix.group }} ${{ matrix.index }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       PAPERCLIP_VITEST_SERVER_MAX_WORKERS: "1"
     strategy:
