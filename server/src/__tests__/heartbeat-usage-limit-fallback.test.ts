@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { activityLog, agentRuntimeState, agentTaskSessions, agentWakeupRequests, agents, authUsers, companies, companyMemberships, createDb, heartbeatRuns, issueComments, issueRecoveryActions, issues } from "@paperclipai/db";
+import { activityLog, agentRuntimeState, agentTaskSessions, agentWakeupRequests, agents, authUsers, companies, companyMemberships, createDb, environments, heartbeatRuns, issueComments, issueRecoveryActions, issues } from "@paperclipai/db";
 import type { AdapterExecutionContext, AdapterExecutionResult } from "@paperclipai/adapter-utils";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { drainHeartbeatRunsToQuiescence } from "./helpers/drain-heartbeat-runs.js";
 import { getServerAdapter, registerServerAdapter, unregisterServerAdapter } from "../adapters/index.ts";
 import * as connectionIntents from "../services/connection-intents.js";
 import { heartbeatService } from "../services/heartbeat.ts";
+import { taskInterruptionPresentation } from "../services/task-interruption-presentation.js";
 import {
   activateUsageLimitFallback,
   clearUsageLimitFallbackState,
@@ -78,6 +79,23 @@ const codexFallback = { enabled: true, adapterType: "codex_local", adapterConfig
 const claudeFallback = { enabled: true, adapterType: "claude_local", adapterConfig: { model: "claude-fallback-test" }, switchBack: "on_reset" };
 const outage: Failure = { errorCode: "transient_upstream", errorFamily: "transient_upstream" };
 
+function creditBalanceExhausted(): AdapterExecutionResult {
+  const providerFailure = {
+    schema: "paperclip.provider-failure.v1", provider: "anthropic", phase: "turn", category: "quota_exhausted",
+    message: "Credit balance is too low", retryability: "requires_action",
+  };
+  return {
+    exitCode: 1,
+    signal: null,
+    timedOut: false,
+    errorMessage: "Credit balance is too low",
+    errorCode: "provider_quota",
+    errorFamily: "provider_quota",
+    executionRecovery: { kind: "bootstrap", providerWorkStarted: false },
+    resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false }, errorFamily: "provider_quota", providerFailure },
+  };
+}
+
 type Failure = { errorCode: string; errorFamily?: NonNullable<AdapterExecutionResult["errorFamily"]> };
 
 function failedExecution(failure: Failure): AdapterExecutionResult {
@@ -102,6 +120,7 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
   const executions: Execution[] = [];
   let claudeHitsLimit = true;
+  let claudeNeedsBilling = false;
   let claudeFailures: Failure[] = [];
   let codexFailures: Failure[] = [];
   let codexErrorCode: string | null = null;
@@ -131,6 +150,7 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
         const failure = claudeFailures.shift();
         if (failure) return failedExecution(failure);
         if (!claudeHitsLimit) return { exitCode: 0, signal: null, timedOut: false };
+        if (claudeNeedsBilling) return creditBalanceExhausted();
         return {
           exitCode: 1,
           signal: null,
@@ -156,6 +176,7 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
         const failure = codexFailures.shift();
         if (failure) return failedExecution(failure);
         if (!codexErrorCode) return { exitCode: 0, signal: null, timedOut: false, sessionId: "codex-fallback-session" };
+        if (codexErrorCode === "credit_balance") return creditBalanceExhausted();
         if (codexErrorCode === "provider_quota") {
           return {
             exitCode: 1,
@@ -193,6 +214,7 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     await db.update(heartbeatRuns).set({ status: "cancelled" }).where(eq(heartbeatRuns.status, "scheduled_retry"));
     executions.length = 0;
     claudeHitsLimit = true;
+    claudeNeedsBilling = false;
     claudeFailures = [];
     codexFailures = [];
     codexErrorCode = null;
@@ -387,6 +409,26 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     expect(await readAgentUsageLimitFallbackState(db, agent.id)).toBeNull();
   });
 
+  it("lets the fallback take a usage limit that gives no reset time", async () => {
+    const agent = await seedAgent();
+    claudeNeedsBilling = true;
+    const first = await heartbeat.invoke(agent.id, "on_demand", {}, "manual");
+    await waitForRun(first!.id);
+    const retry = await retryOf(first!.id);
+    expect(retry.scheduledRetryAt!.getTime() - Date.now()).toBeLessThan(5 * 60_000);
+    expect(await readAgentUsageLimitFallbackState(db, agent.id)).toMatchObject({ sourceRunId: first!.id, fallbackAdapterType: "codex_local" });
+    expect(dispatchOf(await runRetry(retry))?.lane).toBe("fallback");
+  });
+
+  it("asks a person about a usage limit with no reset time when no fallback is configured", async () => {
+    const agent = await seedAgent({});
+    claudeNeedsBilling = true;
+    const first = await heartbeat.invoke(agent.id, "on_demand", {}, "manual");
+    await waitForRun(first!.id);
+    await drainHeartbeatRunsToQuiescence(db, heartbeat);
+    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, first!.id))).toEqual([]);
+  });
+
   it("switches back to the primary once the reset time has passed", async () => {
     const agent = await seedAgent();
     claudeHitsLimit = false;
@@ -539,6 +581,30 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     expect(retry.scheduledRetryAt!.toISOString()).toBe(primaryBackAt);
   });
 
+  it("shows the wait for the primary, not a billing request, when the fallback account runs out of credit", async () => {
+    const agent = await seedAgent();
+    const primaryBackAt = "2030-04-22T18:00:00.000Z";
+    await activeFallback(agent, primaryBackAt);
+    codexErrorCode = "credit_balance";
+    const [company] = await db.select().from(companies).where(eq(companies.id, agent.companyId));
+    const [issue] = await db.insert(issues).values({
+      companyId: agent.companyId,
+      title: "Task on the fallback",
+      status: "in_progress",
+      priority: "medium",
+      assigneeAgentId: agent.id,
+      issueNumber: 1,
+      identifier: `${company!.issuePrefix}-1`,
+    }).returning();
+
+    const run = await heartbeat.wakeup(agent.id, { source: "automation", triggerDetail: "system", contextSnapshot: { issueId: issue!.id } });
+    const failed = await waitForRun(run!.id);
+    expect(dispatchOf(failed)?.lane).toBe("fallback");
+    const retry = await retryOf(run!.id);
+    expect(retry.scheduledRetryAt!.toISOString()).toBe(primaryBackAt);
+    expect(await taskInterruptionPresentation(db, issue!)).toMatchObject({ state: "retry_scheduled", nextRetryAt: primaryBackAt, userAction: null });
+  });
+
   /** A primary-lane Runner turn that stopped on Claude's session limit. */
   async function recordPrimaryUsageLimit(agent: typeof agents.$inferSelect, finishedAt: Date) {
     await db.insert(heartbeatRuns).values({
@@ -554,6 +620,7 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
       resultJson: { providerFailure: {
         schema: "paperclip.provider-failure.v1", provider: "anthropic", phase: "turn", category: "quota_exhausted",
         message: "ACP agent reported a terminal limit failure.\nYou've hit your session limit", retryability: "requires_action",
+        retryAt: new Date(finishedAt.getTime() + 3 * 60 * 60_000).toISOString(),
       } },
     });
   }
@@ -576,6 +643,31 @@ describeEmbeddedPostgres("usage-limit fallback", () => {
     const onPrimary = await automationRun(agent);
     expect(dispatchOf(onPrimary)?.lane).not.toBe("fallback");
     expect(onPrimary).toMatchObject({ status: "cancelled", errorCode: "provider_limit_wait" });
+    expect(executions.map((execution) => execution.adapterType)).toEqual(["codex_local"]);
+  });
+
+  it("runs the fallback for a task with its own environment while the primary's provider limit holds", async () => {
+    const agent = await seedAgent();
+    await recordPrimaryUsageLimit(agent, new Date(Date.now() - 60_000));
+    await activeFallback(agent);
+    claudeHitsLimit = false;
+    const [company] = await db.select().from(companies).where(eq(companies.id, agent.companyId));
+    const [environment] = await db.select().from(environments).where(eq(environments.driver, "local"));
+    const [issue] = await db.insert(issues).values({
+      companyId: agent.companyId,
+      title: "Task with its own environment",
+      status: "in_progress",
+      priority: "medium",
+      assigneeAgentId: agent.id,
+      issueNumber: 1,
+      identifier: `${company!.issuePrefix}-1`,
+      executionWorkspaceSettings: { environmentId: environment!.id },
+    }).returning();
+
+    const run = await heartbeat.wakeup(agent.id, { source: "automation", triggerDetail: "system", contextSnapshot: { issueId: issue!.id } });
+    const finished = await waitForRun(run!.id);
+    expect(dispatchOf(finished)?.lane).toBe("fallback");
+    expect(finished.errorCode).not.toBe("provider_limit_wait");
     expect(executions.map((execution) => execution.adapterType)).toEqual(["codex_local"]);
   });
 

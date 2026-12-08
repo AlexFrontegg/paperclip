@@ -12,6 +12,7 @@ env:
   PAPERCLIP_VITEST_RETRY: ${{ inputs.full && '0' || '1' }}
   PAPERCLIP_CI_EXCLUDE_NIGHTLY: ${{ inputs.full && '0' || '1' }}
   PAPERCLIP_CI_FULL: ${{ inputs.full && '1' || '0' }}
+  PAPERCLIP_CI_NIGHTLY_SUITES_FILE: .github/frontegg-nightly-only-suites.json
 jobs:
   policy:
     name: Repository checks
@@ -97,7 +98,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      PAPERCLIP_VITEST_SERVER_MAX_WORKERS: "1"
+      # One server test file at a time fits the hosted runner's memory; workspace lanes keep upstream's default.
+      PAPERCLIP_VITEST_MAX_WORKERS: ${{ !startsWith(matrix.group, 'general-workspaces') && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -181,7 +183,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      PAPERCLIP_VITEST_SERVER_MAX_WORKERS: "2"
+      PAPERCLIP_VITEST_MAX_WORKERS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

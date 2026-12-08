@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export const RELEASE_RECORD = '.github/frontegg-upstream-release';
 export const GUARDED_DIRECTORIES = ['.github/', 'scripts/'];
-export const KNOWN_FORK_EDITS = new Set(['.github/CODEOWNERS', '.github/dependabot.yml', 'scripts/run-vitest-stable.mjs']);
+export const KNOWN_FORK_EDITS = new Set(['.github/CODEOWNERS', '.github/dependabot.yml']);
 const ACTIVE_WORKFLOWS = '.github/workflows/';
 const ARCHIVED_WORKFLOWS = '.github/archive/workflows/';
 
