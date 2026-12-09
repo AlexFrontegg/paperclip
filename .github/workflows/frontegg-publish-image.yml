@@ -61,6 +61,22 @@ jobs:
         with:
           image-builder: "true"
           minimum-free-gib: "42"
+      # A full amd64 rebuild outgrows the root disk; hosted x64 runners have a larger second disk at /mnt.
+      - name: Move Docker storage to the larger runner disk
+        run: |
+          root_free_kb="$(df -Pk / | awk 'NR == 2 {print $4}')"
+          mnt_free_kb="$(df -Pk /mnt 2>/dev/null | awk 'NR == 2 {print $4}' || true)"
+          if (( ${mnt_free_kb:-0} <= root_free_kb )); then
+            echo "Docker storage stays on the root disk."
+            exit 0
+          fi
+          sudo systemctl stop docker.socket docker
+          docker_config='{}'
+          if sudo test -s /etc/docker/daemon.json; then docker_config="$(sudo cat /etc/docker/daemon.json)"; fi
+          jq '. + {"data-root": "/mnt/docker"}' <<< "$docker_config" | sudo tee /etc/docker/daemon.json > /dev/null
+          sudo systemctl start docker
+          docker info --format 'Docker root: {{.DockerRootDir}}'
+          df -h / /mnt
       - name: Log in to Docker Hub
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
         with:
