@@ -93,7 +93,9 @@ values in repository variables, build arguments, `.npmrc`, or build context.
 
 Native AMD64 and ARM64 runners build `target: production` and push candidate
 digests. The image jobs remove unused preinstalled SDKs from their disposable
-hosted runners and require 30 GiB of free disk before building. Each exact
+hosted runners and require 42 GiB of free disk before building. AMD64 builds on
+the organization's `ubuntu-latest-4-cores` runner, because a full rebuild does
+not fit on a standard x64 runner's disk. Each exact
 digest must pass the real image smoke: process reaping,
 server readiness, UI HTML, source commit, Runner executable, and remote provider
 pack. Only after both pass does the publisher assemble the multi-platform image.

@@ -79,7 +79,7 @@ const codexFallback = { enabled: true, adapterType: "codex_local", adapterConfig
 const claudeFallback = { enabled: true, adapterType: "claude_local", adapterConfig: { model: "claude-fallback-test" }, switchBack: "on_reset" };
 const outage: Failure = { errorCode: "transient_upstream", errorFamily: "transient_upstream" };
 
-function creditBalanceExhausted() {
+function creditBalanceExhausted(): AdapterExecutionResult {
   const providerFailure = {
     schema: "paperclip.provider-failure.v1", provider: "anthropic", phase: "turn", category: "quota_exhausted",
     message: "Credit balance is too low", retryability: "requires_action",
@@ -90,8 +90,8 @@ function creditBalanceExhausted() {
     timedOut: false,
     errorMessage: "Credit balance is too low",
     errorCode: "provider_quota",
-    errorFamily: "provider_quota" as const,
-    executionRecovery: { kind: "bootstrap" as const, providerWorkStarted: false },
+    errorFamily: "provider_quota",
+    executionRecovery: { kind: "bootstrap", providerWorkStarted: false },
     resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false }, errorFamily: "provider_quota", providerFailure },
   };
 }
