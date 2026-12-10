@@ -14430,6 +14430,27 @@ describeEmbeddedPostgres("tool access service", () => {
     );
   });
 
+  it("connects the managed GitHub method as a personal account when the request names no identity", async () => {
+    const company = await createCompany(db);
+    const userId = `github-default-identity-${randomUUID()}`;
+    await grantBoardUser(db, company.id, userId, [], "owner");
+    const service = createTestToolAccessService(db, {
+      paperclipCloudConnector: fakeGitHubConnector(company.id, `user:${userId}`),
+    });
+    const githubDefinition = getConnectableAppDefinition("github")!;
+    const previousOwnershipAvailability = githubDefinition.ownershipAvailability;
+    githubDefinition.ownershipAvailability = { ...previousOwnershipAvailability, platform_shared: true };
+    try {
+      const connected = await service.connectGalleryApp(company.id, {
+        galleryKey: "github", connectionMethodKey: "managed", name: "GitHub",
+      }, { actorType: "user" as const, actorId: userId });
+
+      expect(connected.connection.credentialPolicy).toBe("per_user");
+    } finally {
+      githubDefinition.ownershipAvailability = previousOwnershipAvailability;
+    }
+  });
+
   it("signs in through an organization's own GitHub App and renews its expiring token directly with GitHub", async () => {
     const company = await createCompany(db);
     const userId = `github-own-app-${randomUUID()}`;
