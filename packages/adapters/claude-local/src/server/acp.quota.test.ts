@@ -174,6 +174,7 @@ it("does not infer quota from the historical generic terminal-limit error", () =
 it.each([
   ["You've hit your weekly limit · resets Nov 12 at 6:49am (UTC)", "2026-11-12T06:49:00.000Z"],
   ["You've hit your session limit · resets Nov 10 at 1:48am (America/New_York)", "2026-11-10T06:48:00.000Z"],
+  ["You've hit your 5-hour limit · resets 7:30pm (UTC)", "2026-07-16T19:30:00.000Z"],
 ])("waits for the dated reset in Claude Code's own limit title: %s", (title, retryNotBefore) => {
   expect(classifyClaudeTerminalSessionFailure({ category: "limit", title }, now))
     .toEqual({ errorCode: "provider_quota", errorFamily: "provider_quota", retryNotBefore });
