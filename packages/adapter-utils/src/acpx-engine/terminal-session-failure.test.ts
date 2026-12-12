@@ -116,6 +116,14 @@ describe("terminal session failure diagnostics", () => {
     expect(diagnostic.details).toBe(details);
   });
 
+  it("keeps the reset time when a configured setting is a flag value", () => {
+    const title = "You've hit your 5-hour limit · resets 7:30pm (UTC)";
+    const diagnostic = sanitizeTerminalSessionFailure({ category: "limit", title }, {
+      CUSTOM_RETRIES: "0", CUSTOM_TOGGLE: "on",
+    }, undefined, { CUSTOM_SETTING: "0" });
+    expect(diagnostic.title).toBe(title);
+  });
+
   it("redacts short credentials even inside words, paths and punctuated strings", () => {
     const diagnostic = sanitizeTerminalSessionFailure({
       category: "access", details: "upstream abc-def /abc/path xabcx abc.value abc_other",
