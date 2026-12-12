@@ -222,6 +222,29 @@ describe("isClaudeTransientUpstreamError", () => {
     );
   });
 
+  it.each([
+    ["You've hit your usage credit limit · resets Oct 14, 5pm (Europe/Amsterdam)", "2026-10-14T15:00:00.000Z"],
+    ["You've hit your org's monthly spend limit · your session limit resets 5pm (UTC)", "2026-10-10T17:00:00.000Z"],
+    ["Your org is out of usage · resets 5pm (UTC)", "2026-10-10T17:00:00.000Z"],
+    ["You've reached your Fable limit.", undefined],
+    ["You're out of usage credits", undefined],
+  ])("classifies Claude Code's usage-limit wording as provider quota: %s", (errorMessage, retryNotBefore) => {
+    const now = new Date("2026-10-10T12:00:00.000Z");
+    expect(isClaudeProviderQuotaError({ errorMessage })).toBe(true);
+    expect(isClaudeTransientUpstreamError({ errorMessage })).toBe(false);
+    expect(extractClaudeRetryNotBefore({ errorMessage }, now)?.toISOString()).toBe(retryNotBefore);
+  });
+
+  it.each([
+    "You've hit your context-window limit",
+    "You've hit your context limit",
+    "You've hit your turn limit",
+    "You've reached your token limit",
+    "You've hit your budget limit",
+  ])("keeps a non-usage limit out of provider quota: %s", (errorMessage) => {
+    expect(isClaudeProviderQuotaError({ errorMessage })).toBe(false);
+  });
+
   it("classifies Anthropic API rate_limit_error and overloaded_error as transient", () => {
     expect(
       isClaudeTransientUpstreamError({
