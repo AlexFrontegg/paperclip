@@ -32,14 +32,7 @@ export function classifyToolDefinitionFailure(
 // Leave room under the server's 64 KiB run-log chunk limit even when every
 // retained character needs JSON escaping. The transcript stores the text once.
 const FIELD_LIMITS = { title: 4096, details: 24576 } as const;
-const PUBLIC_BOOLEAN_ENV_KEYS = new Set([
-  "OPENCODE_ALLOW_ALL_MODELS", "CLAUDE_CODE_USE_BEDROCK", "GOOGLE_GENAI_USE_GCA",
-  "CI", "NO_COLOR", "FORCE_COLOR",
-]);
-
-function isPublicBooleanSetting(key: string, value: string): boolean {
-  return PUBLIC_BOOLEAN_ENV_KEYS.has(key.toUpperCase()) && /^(?:0|1|true|false)$/i.test(value);
-}
+const FLAG_VALUE = /^(?:0|1|true|false|on|off|yes|no)$/i;
 
 /** Keep provider diagnostics in the run, after redaction and before truncation. */
 export function sanitizeTerminalSessionFailure(
@@ -51,11 +44,13 @@ export function sanitizeTerminalSessionFailure(
   const secrets = collectDiagnosticEnvironmentSecrets(env);
   // Configured values can be resolved secret_refs under arbitrary names (for
   // example DATABASE_URL). Key-name heuristics cannot establish they are public.
-  for (const [key, value] of Object.entries(configuredEnv)) {
-    if (typeof value === "string" && value && !isPublicBooleanSetting(key, value)) secrets.push(value);
+  for (const value of Object.values(configuredEnv)) {
+    if (typeof value === "string" && value) secrets.push(value);
   }
   if (authToken) secrets.push(authToken);
-  const secretForms = [...new Set(secrets.flatMap((value) => {
+  // A flag value cannot hold a credential; as a substring a "0" turned "resets 7:30pm" into "7:3***REDACTED***pm".
+  const privateValues = secrets.filter((value) => !FLAG_VALUE.test(value));
+  const secretForms = [...new Set(privateValues.flatMap((value) => {
     const forms = [value, JSON.stringify(value).slice(1, -1)];
     // A malformed Unicode credential must not discard the entire diagnostic.
     try { forms.push(encodeURIComponent(value)); } catch { /* retain literal forms */ }
