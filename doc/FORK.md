@@ -129,6 +129,7 @@ An owner or admin groups agents and assigns a tool connection to the group once.
   `.github/frontegg-nightly-only-suites.json`, upstream's list without `FORK_PR_SUITES` from
   `.github/scripts/frontegg-nightly-only-suites.mjs`. `frontegg-ci.test.mjs` fails when the copy is stale.
 - `server/src/services/heartbeat/run-completion.test.ts` (an upstream nightly-only suite, so it runs on syncs and nightly) gives its `afterAll` upstream's `EMBEDDED_POSTGRES_TEST_TIMEOUT_MS`: stopping its database takes about a minute, past the 30-second hook limit. Upstream `master` still has the short limit (2026-12-08); drop this edit once upstream fixes it.
+- `frontegg-ci.yml` runs `scripts/check-token-gates.mjs`; upstream's CI does not, so a release can arrive with violations. Run it before opening a sync PR. Exempt upstream's own files with `fork:` lines in the ALLOWLIST of `ui/src/index.css`, and drop a line once upstream fixes its file.
 - Dependabot is off: upstream's config is kept as `.github/archive/dependabot.yml`, which is why
   `.github/dependabot.yml` is a known fork edit. Dependency versions come from upstream releases.
 - Commit `pnpm-lock.yaml` with dependency changes. CI and Docker use frozen
