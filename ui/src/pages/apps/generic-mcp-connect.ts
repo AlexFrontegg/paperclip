@@ -408,6 +408,18 @@ export interface GenericClientCredentialsFields {
 
 export const EMPTY_CLIENT_CREDENTIALS_FIELDS: GenericClientCredentialsFields = { tokenUrl: "", scope: "", audience: "" };
 
+/** The saved client-credentials settings of a connection, or null when it signs in another way. */
+export function savedClientCredentialsFields(savedOAuth: unknown): GenericClientCredentialsFields | null {
+  if (!savedOAuth || typeof savedOAuth !== "object") return null;
+  const { grantType, tokenUrl, scopes, audience } = savedOAuth as Record<string, unknown>;
+  if (grantType !== "client_credentials") return null;
+  return {
+    tokenUrl: typeof tokenUrl === "string" ? tokenUrl : "",
+    scope: Array.isArray(scopes) ? scopes.join(" ") : "",
+    audience: typeof audience === "string" ? audience : "",
+  };
+}
+
 export interface GenericConnectDraft {
   link: string;
   name: string;

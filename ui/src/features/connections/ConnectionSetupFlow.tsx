@@ -137,6 +137,7 @@ import {
   newCustomHeaderRow,
   oauthCallbackUrlForBrowser,
   EMPTY_CLIENT_CREDENTIALS_FIELDS,
+  savedClientCredentialsFields,
   type CustomHeaderRow,
   type GenericConnectGuidance,
   type GenericMcpAuthMode,
@@ -2180,7 +2181,10 @@ function StandardConnectionSetupFlow({
       (ref) => ref.placement === "header" && ref.key?.toLowerCase() !== "authorization",
     );
     const shouldPrefillExplicitAuth = editAuthRequested || savedConnection.status === "draft";
-    const mappedAuth: GenericMcpAuthMode = savedConnection.authKind === "oauth"
+    const savedClientCredentials = savedClientCredentialsFields(savedConnection.config?.oauth);
+    const mappedAuth: GenericMcpAuthMode = savedClientCredentials
+      ? "oauth_client_credentials"
+      : savedConnection.authKind === "oauth"
       ? "oauth"
       : shouldPrefillExplicitAuth && hasCustomHeaderRefs
         ? "custom_headers"
@@ -2191,6 +2195,7 @@ function StandardConnectionSetupFlow({
             : "auto";
     setLinkAuthMode(mappedAuth);
     linkAuthManuallyChangedRef.current = mappedAuth !== "auto";
+    if (savedClientCredentials) setLinkClientCredentials(savedClientCredentials);
     const oauthRecord = savedConnection.config?.oauth && typeof savedConnection.config.oauth === "object"
       ? (savedConnection.config.oauth as { clientId?: unknown; clientRegistrationSource?: unknown })
       : null;

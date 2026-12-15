@@ -481,6 +481,40 @@ describe("ConnectionSetupFlow — generic MCP OAuth recovery and draft resume", 
     );
   });
 
+  it("should reopen a client-credentials connection with its saved sign-in method and fields", async () => {
+    const savedConnection = draftConnection("conn-machine-1", "shared");
+    savedConnection.authKind = "oauth";
+    savedConnection.config = {
+      url: "https://mcp.example.com/mcp",
+      oauth: {
+        grantType: "client_credentials",
+        clientRegistrationSource: "manual",
+        clientId: "machine-client",
+        tokenUrl: "https://auth.example.com/oauth/token",
+        scopes: ["tools.read", "tools.write"],
+        audience: "https://mcp.example.com",
+      },
+    };
+    fixture.search = "resume=conn-machine-1&editAuth=1";
+    fixture.getConnection.mockResolvedValue(savedConnection);
+    fixture.listConnections.mockResolvedValue({ connections: [savedConnection] });
+    fixture.listApplications.mockResolvedValue({
+      applications: [{ id: savedConnection.applicationId, companyId: "company-1", name: "Machine MCP", type: "mcp_remote", status: "draft" }],
+    });
+
+    await renderFlow({ byoOnly: true });
+
+    const selectedMethod = container.querySelector('[role="radio"][aria-checked="true"]');
+    expect(selectedMethod?.textContent).toContain("Client credentials");
+    const fieldValues = [...container.querySelectorAll("input")].map((input) => input.value);
+    expect(fieldValues).toEqual(expect.arrayContaining([
+      "machine-client",
+      "https://auth.example.com/oauth/token",
+      "tools.read tools.write",
+      "https://mcp.example.com",
+    ]));
+  });
+
   it("renders a clean OAuth waiting screen without duplicate unverified badges and polls after opening in a new tab", async () => {
     vi.useFakeTimers();
     try {
