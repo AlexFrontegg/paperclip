@@ -16,6 +16,7 @@ import { ActionTestDialog } from "./ActionTestDialog";
 import { ACTION_PAGE_SIZE } from "./constants";
 import { ProviderToolIcon } from "@/components/ProviderToolIcon";
 import { actionLabel } from "./action-permissions";
+import type { FormattedActionExtraApproval } from "./saved-permissions";
 
 /** Action rows without a provider icon show none, as before. */
 function NoIcon() {
@@ -41,6 +42,7 @@ export function PermissionsPanel({
   quarantined,
   enabledIds,
   askFirstIds,
+  extraApprovalById,
   pending,
   onSaveAccess,
   onSetActionPermission,
@@ -72,6 +74,7 @@ export function PermissionsPanel({
   refreshPending: boolean;
   capabilities: ToolConnectionCapabilities | undefined;
   permissionChangeWarning?: string;
+  extraApprovalById?: ReadonlyMap<string, FormattedActionExtraApproval>;
   /** A credential-only connection can supply its account controls instead of tool actions. */
   actions?: ReactNode;
   /** Supplemental agent settings share the existing connection configuration page. */
@@ -101,6 +104,7 @@ export function PermissionsPanel({
         quarantined={quarantined}
         enabledIds={enabledIds}
         askFirstIds={askFirstIds}
+        extraApprovalById={extraApprovalById}
         disabled={pending}
         refreshPending={refreshPending}
         focusId={searchParams.get("focus")}
@@ -228,6 +232,7 @@ export function ActionsSection({
   quarantined,
   enabledIds,
   askFirstIds,
+  extraApprovalById,
   disabled,
   refreshPending,
   focusId,
@@ -244,6 +249,7 @@ export function ActionsSection({
   quarantined: ToolCatalogEntry[];
   enabledIds: Set<string>;
   askFirstIds: Set<string>;
+  extraApprovalById?: ReadonlyMap<string, FormattedActionExtraApproval>;
   disabled: boolean;
   refreshPending: boolean;
   focusId?: string | null;
@@ -338,6 +344,7 @@ export function ActionsSection({
             appName={appName}
             enabledIds={enabledIds}
             askFirstIds={askFirstIds}
+            extraApprovalById={extraApprovalById}
             disabled={disabled}
             focusId={focusId}
             canConfigure={canConfigure}
@@ -353,6 +360,7 @@ export function ActionsSection({
             appName={appName}
             enabledIds={enabledIds}
             askFirstIds={askFirstIds}
+            extraApprovalById={extraApprovalById}
             disabled={disabled}
             focusId={focusId}
             canConfigure={canConfigure}
@@ -400,6 +408,7 @@ function ActionGroup({
   appName,
   enabledIds,
   askFirstIds,
+  extraApprovalById,
   disabled,
   focusId,
   canConfigure,
@@ -414,6 +423,7 @@ function ActionGroup({
   appName: string;
   enabledIds: Set<string>;
   askFirstIds: Set<string>;
+  extraApprovalById?: ReadonlyMap<string, FormattedActionExtraApproval>;
   disabled: boolean;
   focusId?: string | null;
   canConfigure: boolean;
@@ -471,6 +481,7 @@ function ActionGroup({
             connectionId={connectionId}
             appName={appName}
             value={actionPermission(action.id, enabledIds, askFirstIds)}
+            extraApproval={extraApprovalById?.get(action.id)}
             disabled={disabled}
             focused={focusId === action.id}
             canConfigure={canConfigure}
@@ -505,6 +516,7 @@ const ActionRow = memo(function ActionRow({
   connectionId,
   appName,
   value,
+  extraApproval,
   disabled,
   focused,
   canConfigure,
@@ -514,6 +526,7 @@ const ActionRow = memo(function ActionRow({
   connectionId: string;
   appName: string;
   value: ActionPermission;
+  extraApproval?: FormattedActionExtraApproval;
   disabled: boolean;
   focused: boolean;
   canConfigure: boolean;
@@ -552,6 +565,22 @@ const ActionRow = memo(function ActionRow({
             >
               {action.riskLevel}
             </span>
+            {value === "allowed" && extraApproval ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-px text-xs text-(--status-task-icon-todo)"
+                    data-testid="action-extra-approval"
+                  >
+                    <ShieldQuestion className="h-3 w-3 shrink-0" aria-hidden />
+                    {extraApproval.label}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent className={ANALYTICS_MASK_CLASS} side="top">
+                  {extraApproval.detail}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
           </div>
           {action.description ? (
             <div className="truncate text-xs text-muted-foreground">{action.description}</div>
