@@ -26,7 +26,7 @@ import { GoogleWorkspaceServicesDialog } from "./GoogleWorkspaceServices";
 import type { GenericMcpProbeResult, GoogleWorkspaceServiceSelection } from "@paperclipai/shared";
 export { StepHeader } from "./ConnectionSetupHeader";
 import { ConnectionInstructionsEditor } from "./ConnectionInstructions";
-import { connectionInstructionsConfig, defaultConnectionAgentInstructions, type ConnectionAgentInstructions } from "@paperclipai/shared";
+import { connectionInstructionsConfig, defaultConnectionAgentInstructions, defaultConnectionGrantKind, type ConnectionAgentInstructions } from "@paperclipai/shared";
 import { RemoteMcpProductionSetup } from "./remote-mcp/RemoteMcpProductionSetup";
 import { findAggregatorApp } from "@paperclipai/shared/aggregator-app-catalog";
 import { useMemoryConnectorsEnabled } from "@/hooks/useMemoryConnectorsEnabled";
@@ -417,9 +417,16 @@ function defaultGrantKindFor(method: ConnectionMethodDef | null, preferPersonal 
   // be an explicit choice, independent of GitHub repository connections.
   if (method?.ai?.provider === "github") return "user";
   if (preferPersonal && method?.auth !== "none" && (!method?.grantKinds || method.grantKinds.includes("user"))) return "user";
-  if (method?.grantKinds?.length === 1) return method.grantKinds[0]!;
-  if (method?.grantKinds && !method.grantKinds.includes("organization")) return method.grantKinds[0]!;
-  return "organization";
+  return defaultConnectionGrantKind(method?.grantKinds);
+}
+
+function permittedGrantKindFor(
+  method: ConnectionMethodDef | null,
+  grantKind: ConnectionGrantKind,
+  preferPersonal = false,
+): ConnectionGrantKind {
+  if (!method?.grantKinds || method.grantKinds.includes(grantKind)) return grantKind;
+  return defaultGrantKindFor(method, preferPersonal);
 }
 
 function defaultInstallChoiceFor(method: ConnectionMethodDef | null, requestedAgentId?: string): InstallChoice {
@@ -1581,6 +1588,12 @@ function StandardConnectionSetupFlow({
   const selectedSetupMethod = entry
     ? availableToolConnectionMethod(entry, connectionMethodKey || null)
     : null;
+  const reconnectAiMethod = reconnectConnection?.connectionPurpose === "ai"
+    ? aiConnectionMetadataSchema.safeParse(reconnectConnection.config?.ai).data
+    : undefined;
+  const aiMethod = reconnectAiMethod ?? entry?.methods.find(method => method.key === connectionMethodKey)?.ai
+    ?? (!connectionMethodKey && entry?.methods.every(method => method.ai) ? entry.methods[0]?.ai : undefined);
+  const canChooseConnectionAgents = canChooseAgents || Boolean(aiMethod);
   // Apps with an advanced PAT option still need OAuth progress and recovery
   // screens when their selected method is managed sign-in.
   const entryAutomaticOAuthMethod = selectedSetupMethod && connectionMethodSupportsAutomaticOAuth(selectedSetupMethod)
@@ -1706,7 +1719,7 @@ function StandardConnectionSetupFlow({
   const applyAccessInstalls = async (connectionId: string) => {
     // The task completion endpoint adds the requester atomically with resolution.
     if (connectionIntentId) return;
-    const dedicatedIdentity = (fixedGrantKind ?? grantKind) === "agent";
+    const dedicatedIdentity = effectiveGrantKind === "agent";
     if (!dedicatedIdentity && installChoice === "groups") {
       await assignConnectionToGroups(connectionId, installGroupIds);
       return;
@@ -1718,17 +1731,27 @@ function StandardConnectionSetupFlow({
     await toolsApi.putConnectionInstalls(connectionId, desired);
   };
 
-  const effectiveGrantKind = fixedGrantKind ?? grantKind;
+  const grantKindForMethod = (method: ConnectionMethodDef | null) =>
+    fixedGrantKind ?? permittedGrantKindFor(method, grantKind, Boolean(requestedAgentId));
+  const effectiveGrantKind = grantKindForMethod(selectedSetupMethod);
   const effectiveSubjectAgentId = effectiveGrantKind === "agent" ? ([...installAgentIds][0] ?? null) : null;
+  // With no group picked, a fresh OAuth connection would finish with no saved
+  // access and fall back to the all-agents default.
+  const agentGroupSelectionMissing = installChoice === "groups"
+    && effectiveGrantKind !== "agent"
+    && installGroupIds.size === 0
+    && !connectionIntentId
+    && !resumeConnectionId
+    && !reconnectConnectionId;
   // A dedicated agent identity is never "all agents": keep the picker on so
   // the connect request can name its one agent.
   useEffect(() => {
     if (effectiveGrantKind === "agent" && installChoice !== "specific") setInstallChoice("specific");
   }, [effectiveGrantKind, installChoice]);
   useEffect(() => {
-    if (!companyAdminAccess.loaded || canChooseAgents || requestedAgentId || effectiveGrantKind === "agent") return;
+    if (!companyAdminAccess.loaded || canChooseConnectionAgents || requestedAgentId || effectiveGrantKind === "agent") return;
     if (installChoice !== "groups") setInstallChoice("groups");
-  }, [canChooseAgents, companyAdminAccess.loaded, effectiveGrantKind, installChoice, requestedAgentId]);
+  }, [canChooseConnectionAgents, companyAdminAccess.loaded, effectiveGrantKind, installChoice, requestedAgentId]);
   // A connected result (from the link probe or machine sign-in) goes straight to
   // review with every discovered action enabled by default.
   function acceptConnectedResult(result: ConnectToolAppResult) {
@@ -1749,14 +1772,17 @@ function StandardConnectionSetupFlow({
         && installChoice !== "all" && !installAgentIds.has(requiredAgentId)) {
         throw new Error("Include the requesting agent or choose all agents to continue this task.");
       }
+      if (agentGroupSelectionMissing && !customerClientResumeRef.current) {
+        throw new Error("Choose at least one agent group to continue.");
+      }
       const connectEntry = entryOverride ?? entry;
       let result: ConnectToolAppResult;
       if (connectEntry) {
-        const requestedGrantKind = fixedGrantKind ?? grantKind;
         const selectedMethod = availableToolConnectionMethod(
           connectEntry,
           connectionMethodKey || null,
         );
+        const requestedGrantKind = grantKindForMethod(selectedMethod);
         const sheetIds = isGoogleSheetsRobotMethod(connectEntry, selectedMethod)
           ? parseGoogleSheetIds(googleSheetsLinks).ids
           : [];
@@ -2670,13 +2696,14 @@ function StandardConnectionSetupFlow({
   // agent identity must name exactly one agent before it can connect.
   const preservesAgentAccess = Boolean((automaticOAuthEntry && (resumableOAuthConnection || reconnectConnection)) || reconnectConnection?.connectionPurpose === "ai");
   const dedicatedAgentMissing = effectiveGrantKind === "agent" && !requestedAgentId && !preservesAgentAccess && installAgentIds.size !== 1;
+  const accessSelectionMissing = dedicatedAgentMissing || (agentGroupSelectionMissing && !preservesAgentAccess);
   const renderConnectionDefaults = step === "key" ? (
     (extra?: ReactNode, forceOpen?: boolean) => (
     <>
     <ConnectionAccessDefaults
       key="connection-defaults"
       extra={extra}
-      forceOpen={forceOpen || dedicatedAgentMissing}
+      forceOpen={forceOpen || accessSelectionMissing}
       companyId={selectedCompanyId}
       sentence={connectionDefaultSummarySentence({
         grantKind: effectiveGrantKind,
@@ -2707,8 +2734,8 @@ function StandardConnectionSetupFlow({
       installAgentIds={installAgentIds}
       setInstallAgentIds={setInstallAgentIds}
       installGroupIds={installGroupIds}
-      setInstallGroupIds={setInstallGroupIds}
-      canChooseAgents={canChooseAgents}
+      setInstallGroupIds={aiMethod ? undefined : setInstallGroupIds}
+      canChooseAgents={canChooseConnectionAgents}
       lockedAgentId={requestedAgentId}
       capabilities={galleryQuery.data?.capabilities}
       githubIdentity={entry?.slug === "github" || entry?.slug === "github-copilot"}
@@ -2892,7 +2919,8 @@ function StandardConnectionSetupFlow({
         && !SIGN_IN_GUIDANCE_SLUGS.has(entry.slug)
         && entry.slug !== "google-workspace"
         && additionalSettingsValid
-        && instructionsValid,
+        && instructionsValid
+        && !accessSelectionMissing,
       ),
       begin: () => void beginDirectOAuth(),
     };
@@ -2920,7 +2948,7 @@ function StandardConnectionSetupFlow({
           </div>
         ) : null}
         defaults={curatedOAuthDefaults}
-        settingsValid={additionalSettingsValid && instructionsValid}
+        settingsValid={additionalSettingsValid && instructionsValid && !accessSelectionMissing}
         onOpenAuthorization={openAuthorizationTab}
         cancelling={cancellingSignIn}
         onRetry={beginDirectOAuth}
@@ -3002,11 +3030,6 @@ function StandardConnectionSetupFlow({
   const zapierEntry = zapierSource
     ? galleryQuery.data?.apps.find((app) => app.slug === "zapier") ?? null
     : null;
-  const reconnectAiMethod = reconnectConnection?.connectionPurpose === "ai"
-    ? aiConnectionMetadataSchema.safeParse(reconnectConnection.config?.ai).data
-    : undefined;
-  const aiMethod = reconnectAiMethod ?? entry?.methods.find(method => method.key === connectionMethodKey)?.ai
-    ?? (!connectionMethodKey && entry?.methods.every(method => method.ai) ? entry.methods[0]?.ai : undefined);
   const awsRoleStep = awsRoleSetup.renderStep({
     testing: connectMutation.isPending, connect: connectApp,
     selectMethod: (key) => {
@@ -3209,7 +3232,7 @@ function StandardConnectionSetupFlow({
         </div>
       ) : step === "key" && entry && credentialStep !== undefined ? credentialStep : step === "key" && entry ? (
         <KeyStep
-          settingsValid={additionalSettingsValid && instructionsValid && !dedicatedAgentMissing}
+          settingsValid={additionalSettingsValid && instructionsValid && !accessSelectionMissing}
           entry={entry}
           selfHostedGoogleApp={!cloudInstance && Boolean(getConnectableAppDefinition(entry.slug)?.methods.some(isCloudOnlyConnectionMethod))}
           error={connectMutation.error ? describeError(connectMutation.error).body : oauthError}
