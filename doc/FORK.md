@@ -104,6 +104,9 @@ An owner or admin groups agents and assigns a tool connection to the group once.
   `heartbeat.ts` (`executeRun`) and `recovery/service.ts` (`usageLimitFallbackQuotaRetry`) also hold the fallback's older hook points, listed above, which must survive. Proving tests: the fork's tests listed above (upstream pruned `heartbeat-provider-limit-wait.test.ts` and `native-startup-retry.integration.test.ts` in v2026.1207.0).
 - #60 cherry-picked six upstream fixes for slow GitHub review and run lookups (#20400, #20671, #21577, #21452, #21641, #21580). v2026.1202.0 ships them, so that sync took upstream's files, deleted the fork's `0452_chat_review_lookup_indexes` migration (byte-identical to upstream's `0456`, which databases that ran it now record by hash) and upstream's own `heartbeat_runs_company_wake_comment_idx` replaced the fork's schema copy. Nothing from #60 remains fork-only.
 - The 2026-11 sync took upstream's Codex shell environment (#17216), which now passes `PAPERCLIP_GITHUB_BROKER_TOKEN` and `PAPERCLIP_GITHUB_BRIDGE_TOKEN` itself, so the fork's carry was dropped. Proving test kept: `packages/adapter-utils/src/codex-shell-environment.test.ts`.
+- Upstream #17182 (open, issue #17181), "list only the bot's channels during setup and retry 429". Slack setup lists channels with `users.conversations`, which returns only the bot's own channels. Upstream's `conversations.list` reads the whole workspace at install and again seconds later at `verify`, so a large workspace gets `Slack inventory failed: 429`. Drop this once a release ships it.
+  - Hook point: `listSlackBotChannels` in `server/src/services/chat-provider-inventory.ts`. The Slack fakes in the `server/src` tests answer `users.conversations` for the inventory.
+  - Proving test: `server/src/services/chat-provider-inventory.test.ts`.
 
 ## Building the labs image
 
