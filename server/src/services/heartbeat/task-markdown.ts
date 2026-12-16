@@ -4,7 +4,7 @@ import { publicChatTaskUrl } from "../chat-task-url.js";
 import { slackChatAgentGuidance } from "../connectors/slack/agent-guidance.js";
 import type { ConversationConfirmationContext } from "../conversation-confirmation-context.js";
 import { TASK_QUESTION_GUIDANCE } from "../issue-question-context.js";
-import { routineSuggestionAgentGuidance } from "@paperclipai/shared";
+import { routineSuggestionAgentGuidance, type ChatThreadReplyMode } from "@paperclipai/shared";
 import { ONBOARDING_CAPABILITIES_DIRECTIVE, ONBOARDING_CHAT_DIRECTIVE, ONBOARDING_CHAT_GREETING_DIRECTIVE } from "../onboarding-chat-prompt.js";
 
 export const NATIVE_PLAN_REVIEW_DIRECTIVE =
@@ -76,6 +76,7 @@ export function buildPaperclipTaskMarkdown(input: {
   } | null;
   externalChatProvider?: string | null;
   slackCommand?: string | null;
+  slackThreadReplyMode?: ChatThreadReplyMode | null;
   nativeRunner?: boolean;
   coordinatorWorkspace?: boolean;
   // IANA zone saved from the chat owner's browser; null when unknown.
@@ -196,7 +197,7 @@ export function buildPaperclipTaskMarkdown(input: {
     );
   }
   if (input.externalChatProvider === "slack") {
-    lines.push(...slackChatAgentGuidance(input.nativeRunner === true, input.slackCommand));
+    lines.push(...slackChatAgentGuidance(input.nativeRunner === true, input.slackCommand, input.slackThreadReplyMode));
   }
   if (input.externalChatProvider && input.nativeRunner) {
     lines.push(

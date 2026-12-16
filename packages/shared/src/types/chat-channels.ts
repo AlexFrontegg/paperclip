@@ -32,7 +32,7 @@ export type ChatEndpointStatus = (typeof CHAT_ENDPOINT_STATUSES)[number];
 export const CHAT_DEPLOYMENT_MODES = ["direct", "relay"] as const;
 export type ChatDeploymentMode = (typeof CHAT_DEPLOYMENT_MODES)[number];
 
-export const CHAT_THREAD_REPLY_MODES = ["every_reply", "until_second_person", "mentions_only"] as const;
+export const CHAT_THREAD_REPLY_MODES = ["every_reply", "until_second_person", "agent_decides", "mentions_only"] as const;
 export type ChatThreadReplyMode = (typeof CHAT_THREAD_REPLY_MODES)[number];
 
 export const CHAT_CONCURRENCY_POLICIES = [

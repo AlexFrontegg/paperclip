@@ -178,6 +178,7 @@ export function createInboundAdmission(db: Db, options: InboundAdmissionOptions)
           endpointId: endpoint.id,
           connectionReplyMode: currentEndpoint.threadReplyMode,
           channelId: normalized.resource.providerResourceId,
+          conversationId: thread.channelId,
           threadId: thread.id,
           messageId: message.id,
           senderId: normalized.principal.externalId,

@@ -25,10 +25,10 @@ async function selectReplyMode(value: ChatThreadReplyMode | null, inherited: boo
   return { shown, choices, onChange };
 }
 
-it("offers the three modes for the connection", async () => {
+it("offers each mode for the connection", async () => {
   const { shown, choices, onChange } = await selectReplyMode("every_reply", false, "until_second_person");
   expect(shown).toBe("every_reply");
-  expect(choices).toEqual(["every_reply", "until_second_person", "mentions_only"]);
+  expect(choices).toEqual(["every_reply", "until_second_person", "agent_decides", "mentions_only"]);
   expect(onChange).toHaveBeenCalledWith("until_second_person");
 });
 

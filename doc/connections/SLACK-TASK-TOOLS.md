@@ -232,9 +232,15 @@ tool access.
   can talk with the bot without mentions. After a second person writes in the thread,
   each reply from any person must @mention the bot. Messages from bots do not count as
   a second person.
+- **Let the agent decide which replies are for it**: the agent reads each reply and
+  stays quiet when the message is not for it. Each reply starts an agent run, also when
+  the agent stays quiet.
 - **Answer only @mentions**: each reply must @mention the bot.
 
 Each channel uses the connection setting unless you select a different value for that
-channel under **Allowed Channels**. A change applies to the next message. Other replies
-do not reach the agent, and Paperclip does not keep their text. Direct messages are not
+channel under **Allowed Channels**. A person can also ask the agent in a thread to stop
+replying or to join again. The agent then changes the setting for that thread only.
+
+A change applies to the next message. Replies that need a mention and do not have one do
+not reach the agent, and Paperclip does not keep their text. Direct messages are not
 affected.

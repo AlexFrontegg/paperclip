@@ -1,5 +1,5 @@
 {
-  "id": "724732ac-f3b0-4005-9a41-30c6956cc577",
+  "id": "621cbbfa-ce83-40df-b564-eaa9f7cee85e",
   "prevId": "91765614-2d09-404d-ac3a-2824365e7db9",
   "version": "7",
   "dialect": "postgresql",
@@ -12168,6 +12168,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "thread_reply_mode": {
+          "name": "thread_reply_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "state": {
           "name": "state",
           "type": "text",
@@ -12566,6 +12572,27 @@
           ],
           "isUnique": true,
           "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "chat_deliveries_thread_message_idx": {
+          "name": "chat_deliveries_thread_message_idx",
+          "columns": [
+            {
+              "expression": "endpoint_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"provider_event_id\" collate \"C\"",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": true,
           "method": "btree",
           "with": {}
         },

@@ -25,6 +25,7 @@ export function SlackThreadReplyMode({ label, detail, hideLabel = false, inherit
         {inherited && <option value="">Thread replies: same as the bot setting</option>}
         <option value="every_reply">Answer every reply</option>
         <option value="until_second_person">Answer every reply until a second person writes, then only @mentions</option>
+        <option value="agent_decides">Let the agent decide which replies are for it</option>
         <option value="mentions_only">Answer only @mentions</option>
       </NativeSelect>
     </div>

@@ -388,6 +388,7 @@ export const chatConversations = pgTable(
     isDirectMessage: boolean("is_direct_message").notNull().default(false),
     // Immutable initial task context, never refreshed from endpoint settings.
     communicationGuidance: text("communication_guidance"),
+    threadReplyMode: text("thread_reply_mode").$type<ChatThreadReplyMode>(),
     state: text("state").notNull().default("active"),
     lastActivityAt: timestamp("last_activity_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -494,6 +495,9 @@ export const chatDeliveries = pgTable(
       table.endpointId,
       table.deduplicationKey,
     ),
+    index("chat_deliveries_thread_message_idx")
+      .on(table.endpointId, sql`${table.providerEventId} collate "C"`)
+      .concurrently(),
     // Review checks find their delivery by the GitHub webhook delivery id.
     index("chat_deliveries_github_automatic_delivery_idx")
       .on(table.endpointId, sql`(${table.normalizedEvent}->'githubAutomatic'->'context'->>'deliveryId')`)
