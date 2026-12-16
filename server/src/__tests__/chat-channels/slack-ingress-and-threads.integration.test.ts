@@ -1041,7 +1041,7 @@ describeEmbeddedPostgres("chat channels: slack ingress and threads", () => {
       const successfulFetch = fakeSlackFetch();
       const context = await configuredSlackEndpoint(fixture, {
         fetch: (async (input, init) => {
-          if (failInventory && String(input).includes("/conversations.list"))
+          if (failInventory && String(input).includes("/users.conversations"))
             throw new Error("inventory fixture outage");
           return successfulFetch(input, init);
         }) as typeof fetch,
@@ -1248,7 +1248,7 @@ describeEmbeddedPostgres("chat channels: slack ingress and threads", () => {
           },
         );
       }
-      if (url.startsWith("https://slack.com/api/conversations.list")) {
+      if (url.startsWith("https://slack.com/api/users.conversations")) {
         return new Response(
           JSON.stringify({
             ok: true,
@@ -1368,7 +1368,7 @@ describeEmbeddedPostgres("chat channels: slack ingress and threads", () => {
           },
         );
       }
-      if (url.startsWith("https://slack.com/api/conversations.list")) {
+      if (url.startsWith("https://slack.com/api/users.conversations")) {
         return new Response(
           JSON.stringify({
             ok: true,
