@@ -1,4 +1,5 @@
 import { slackMessageMeetsMentionRequirement } from "../slack/messages.js";
+import { slackThreadHasEarlierMessageFromAnotherPerson } from "../slack/shared-threads.js";
 import { createTeamsDestinationAdmission } from "../microsoft-teams/destination-admission.js";
 import { createTelegramDestinationAdmission } from "../telegram/destination-admission.js";
 import { createPhotonDestinationAdmission } from "../imessage-photon/destination-admission.js";
@@ -166,9 +167,22 @@ export function createInboundAdmission(db: Db, options: InboundAdmissionOptions)
       ) {
         destinationAccepting = await admitPhotonDestination({ endpoint, currentEndpoint, thread }, tx);
       }
-      const mentionRequired =
+      const unmentionedInSharedSlackThread =
         endpoint.provider === "slack" &&
-        !slackMessageMeetsMentionRequirement(currentEndpoint, thread, trigger, message);
+        currentEndpoint.requireAtMention &&
+        !thread.isDM &&
+        trigger !== "mention" &&
+        message.isMention !== true &&
+        (await slackThreadHasEarlierMessageFromAnotherPerson(tx, {
+          endpointId: endpoint.id,
+          threadId: thread.id,
+          messageId: message.id,
+          senderId: normalized.principal.externalId,
+        }));
+      const mentionRequired =
+        unmentionedInSharedSlackThread ||
+        (endpoint.provider === "slack" &&
+          !slackMessageMeetsMentionRequirement(currentEndpoint, thread, trigger, message));
       // GitHub sends the same comment to every installed App. Subscribed
       // conversations are a fallback for unaddressed replies, not permission
       // to wake every bot when the person addresses a different recipient.
