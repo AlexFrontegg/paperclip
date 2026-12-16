@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, Copy, Loader2, Plus, X } from "lucide-react";
-import type { AppDefinition, ConnectToolAppResult } from "@paperclipai/shared";
+import type { AppDefinition, ConnectToolAppResult, GenericMcpProbeResult } from "@paperclipai/shared";
 import { InlineBanner } from "@/components/InlineBanner";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -73,6 +73,7 @@ export function genericMcpAuthSummary(input: {
   authMode: GenericMcpAuthMode;
   headers: CustomHeaderRow[];
   oauthClientId: string;
+  probeResult?: GenericMcpProbeResult | null;
 }): string {
   switch (input.authMode) {
     case "none":
@@ -91,8 +92,30 @@ export function genericMcpAuthSummary(input: {
         : "You’ll sign in at the provider.";
     case "oauth_client_credentials":
       return "Signs in with a client ID and secret. No person signs in.";
-    default:
+    default: {
+      const probe = input.probeResult;
+      if (probe) {
+        if (probe.detectedAuth === "oauth_auto") {
+          return probe.authorizationHost
+            ? `Browser sign-in detected at ${probe.authorizationHost}.`
+            : "Browser sign-in detected.";
+        }
+        if (probe.detectedAuth === "oauth_manual") {
+          return probe.authorizationHost
+            ? `Browser sign-in at ${probe.authorizationHost} needs a client ID.`
+            : "Browser sign-in needs a client ID.";
+        }
+        if (probe.detectedAuth === "bearer") {
+          return "Detected key or token authentication.";
+        }
+        if (probe.detectedAuth === "none") {
+          return probe.toolCount != null
+            ? `No sign-in needed · ${probe.toolCount} ${probe.toolCount === 1 ? "tool" : "tools"} found.`
+            : "No sign-in needed. Ready to connect.";
+        }
+      }
       return "Paperclip asks the server how to sign in.";
+    }
   }
 }
 
@@ -112,6 +135,7 @@ export function genericMcpAuthSummary(input: {
 export function GenericMcpConnectStep({
   link,
   name,
+  onNameChange,
   needsKey,
   keyValue,
   onKeyChange,
@@ -129,6 +153,8 @@ export function GenericMcpConnectStep({
   advancedOpen,
   onAdvancedOpenChange,
   guidance,
+  probing = false,
+  probeResult = null,
   matchedEntry,
   onUseMatchedEntry,
   submitting,
@@ -139,6 +165,7 @@ export function GenericMcpConnectStep({
 }: {
   link: string;
   name: string;
+  onNameChange?: (next: string) => void;
   /** Set by the server's probe after a credential challenge, never guessed. */
   needsKey: boolean;
   keyValue: string;
@@ -157,6 +184,8 @@ export function GenericMcpConnectStep({
   advancedOpen: boolean;
   onAdvancedOpenChange: (next: boolean) => void;
   guidance: GenericConnectGuidance | null;
+  probing?: boolean;
+  probeResult?: GenericMcpProbeResult | null;
   /** A curated app whose endpoint matches, offered as a convenience only. */
   matchedEntry?: AppDefinition | null;
   onUseMatchedEntry?: () => void;
@@ -410,6 +439,23 @@ export function GenericMcpConnectStep({
       <div className="flex flex-col gap-6">
         <p className={cn("min-w-0 truncate font-mono text-sm text-muted-foreground", ANALYTICS_NO_CAPTURE_CLASS)} title={displayedLink}>{displayedLink}</p>
 
+        {onNameChange ? (
+          <div>
+            <label className="text-sm font-medium text-foreground" htmlFor="generic-mcp-name">
+              Display name
+            </label>
+            <Input
+              id="generic-mcp-name"
+              value={name}
+              onChange={(event) => onNameChange(event.target.value)}
+              placeholder="Name for this connection"
+              autoComplete="off"
+              className="mt-2 h-10"
+              disabled={submitting}
+            />
+          </div>
+        ) : null}
+
         {matchedEntry && onUseMatchedEntry ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2 text-sm">
@@ -437,8 +483,17 @@ export function GenericMcpConnectStep({
         className="mt-6 rounded-lg border border-border bg-muted/30 px-4 py-3"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <p className="text-sm text-muted-foreground">
-            {expanded ? "How does this server sign in?" : genericMcpAuthSummary({ authMode, headers, oauthClientId })}
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            {!expanded && probing && authMode === "auto" && !probeResult ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                <span>Checking how this server signs in…</span>
+              </>
+            ) : expanded ? (
+              "How does this server sign in?"
+            ) : (
+              genericMcpAuthSummary({ authMode, headers, oauthClientId, probeResult })
+            )}
           </p>
           <CollapsibleTrigger asChild>
             <Button

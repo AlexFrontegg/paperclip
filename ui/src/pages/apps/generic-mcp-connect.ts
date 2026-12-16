@@ -313,6 +313,7 @@ export function genericConnectGuidance(
     case "oauth_dcr_not_supported":
     case "oauth_dcr_client_auth_unsupported":
     case "oauth_client_registration_unavailable":
+    case "oauth_client_not_configured":
     case "oauth_manual_client_required":
     case "oauth_manual_client_rebinding_required":
       return {
@@ -406,6 +407,18 @@ export interface GenericClientCredentialsFields {
 }
 
 export const EMPTY_CLIENT_CREDENTIALS_FIELDS: GenericClientCredentialsFields = { tokenUrl: "", scope: "", audience: "" };
+
+/** The saved client-credentials settings of a connection, or null when it signs in another way. */
+export function savedClientCredentialsFields(savedOAuth: unknown): GenericClientCredentialsFields | null {
+  if (!savedOAuth || typeof savedOAuth !== "object") return null;
+  const { grantType, tokenUrl, scopes, audience } = savedOAuth as Record<string, unknown>;
+  if (grantType !== "client_credentials") return null;
+  return {
+    tokenUrl: typeof tokenUrl === "string" ? tokenUrl : "",
+    scope: Array.isArray(scopes) ? scopes.join(" ") : "",
+    audience: typeof audience === "string" ? audience : "",
+  };
+}
 
 export interface GenericConnectDraft {
   link: string;

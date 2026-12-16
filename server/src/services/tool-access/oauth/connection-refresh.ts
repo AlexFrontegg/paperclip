@@ -3,6 +3,7 @@ import type { ActorInfo } from "../types.js";
 import { createOAuthClientProtocol, renewOAuthToken, storedOAuthTokenEndpointAuthMethod } from "./client.js";
 import { deleteGoogleContentWhenAccessEnds } from "../connections/google-content-retention.js";
 import { oauthConfig, normalizeOauthScopes, usesOAuthClientCredentials } from "./metadata.js";
+import { connectionHasOAuthCredential } from "../connections/first-sign-in.js";
 import { emitConnectionUpdated } from "../../connector-telemetry.js";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
@@ -134,6 +135,13 @@ const oauthRefreshFlights = new Map<string, Promise<unknown>>();
     const clientCredentials = usesOAuthClientCredentials(oauth);
     const refreshRef = oauthSecretRef(connection, "oauth.refresh_token");
     if (!clientCredentials && !refreshRef) {
+      if (!connectionHasOAuthCredential(connection, [])) {
+        throw unprocessable("This app needs you to sign in.", {
+          code: "oauth_challenge",
+          setupUrl: connectionSetupUrl(connection),
+          reconnectUrl: connectionReconnectUrl(connection),
+        });
+      }
       throw new HttpError(
         422,
         "OAuth credentials have expired and no refresh token is available",
@@ -156,6 +164,7 @@ const oauthRefreshFlights = new Map<string, Promise<unknown>>();
     if (client && !client.clientId)
       throw unprocessable(
         `OAuth client id is not configured for ${oauth.provider}`,
+        { code: "oauth_client_not_configured" },
       );
     const [refreshSecret] = refreshRef
       ? await db
