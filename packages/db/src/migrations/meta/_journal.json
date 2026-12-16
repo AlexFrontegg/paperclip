@@ -3641,6 +3641,13 @@
       "when": 1797311901055,
       "tag": "0521_magenta_warbird",
       "breakpoints": true
+    },
+    {
+      "idx": 522,
+      "version": "7",
+      "when": 1797429209953,
+      "tag": "0522_last_agent_brand",
+      "breakpoints": true
     }
   ]
 }
