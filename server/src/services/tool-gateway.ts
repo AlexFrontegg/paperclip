@@ -7,6 +7,13 @@ import {
   type AwsMcpClients,
 } from "./connectors/aws/mcp-credentials.js";
 import { workloadIdentityService } from "./workload-identity.js";
+import {
+  WorkloadGrantError,
+  isWorkloadGrantConnection,
+  sharedWorkloadGrantMinter,
+  workloadGrantSettings,
+  workloadGrantTokenRequest,
+} from "./connectors/workload-grant/minter.js";
 import { retryTransientLockContention } from "./transient-lock-contention.js";
 import { isNewHumanIntentAfterToolRejection } from "./tool-action-replay-intent.js";
 import { approvalSnapshotsMatch, approvalTargetChangeMessage, oauthApprovalConfig,
@@ -1780,6 +1787,7 @@ export function createToolGatewayService(
   const signAwsConnectionToken = (input: { companyId: string; connectionId: string; audience: string }) =>
     workloadIdentityService(db).signConnectionToken(input);
   const awsMcpMinter = sharedAwsMcpCredentialMinter(db, signAwsConnectionToken, options.awsMcpClients);
+  const workloadGrantMinter = sharedWorkloadGrantMinter(db, (input) => workloadIdentityService(db).signWorkloadGrant(input));
   const protocolLimits = mcpGatewayProtocolLimits(
     options.mcpGatewayProtocolLimits,
   );
@@ -4967,6 +4975,9 @@ export function createToolGatewayService(
     if (isAwsMcpConnection(connection)) {
       return resolveAwsMcpHeaders(session, connection, grant, resolveOptions);
     }
+    if (isWorkloadGrantConnection(connection)) {
+      return resolveWorkloadGrantHeaders(session, connection, grant, resolveOptions);
+    }
     const oauth = asRecord(asRecord(connection.config)?.oauth);
     if (
       isPaperclipCloudConnectorStrategy(oauth?.strategy) &&
@@ -5107,6 +5118,41 @@ export function createToolGatewayService(
         grantId: grant.id,
         ...(known.awsErrorName ? { awsError: known.awsErrorName } : {}),
       });
+    }
+  }
+
+  /** A workload grant connection's bearer is minted for the calling agent at call time and never stored. */
+  async function resolveWorkloadGrantHeaders(
+    session: ToolGatewaySession,
+    connection: typeof toolConnections.$inferSelect,
+    grant: typeof connectionGrants.$inferSelect,
+    resolveOptions: { forceRefresh?: boolean },
+  ): Promise<Record<string, string>> {
+    try {
+      return await workloadGrantMinter.authorization({
+        companyId: connection.companyId,
+        connectionId: connection.id,
+        agentId: session.agentId,
+        settings: workloadGrantSettings(connection),
+        postTokenRequest: workloadGrantTokenRequest((url, init) => options.remoteHttpRequest
+          ? options.remoteHttpRequest(url, init)
+          : guardedRemoteHttpFetch(url, init, remoteHttpFetchOptions())),
+        forceRefresh: resolveOptions.forceRefresh,
+      });
+    } catch (error) {
+      const details = { connectionId: connection.id, grantId: grant.id };
+      if (error instanceof WorkloadGrantError) {
+        await markRemoteConnectionHealth(connection, error.health, error.message);
+        throw new ToolGatewayHttpError(error.status, error.message, error.code, details);
+      }
+      if (error instanceof HttpError) {
+        const code = String(asRecord(error.details)?.code ?? "workload_grant_unavailable");
+        await markRemoteConnectionHealth(connection, "error", error.message);
+        throw new ToolGatewayHttpError(error.status, error.message, code, details);
+      }
+      const message = "The workload token could not be prepared. Try again.";
+      await markRemoteConnectionHealth(connection, "degraded", message);
+      throw new ToolGatewayHttpError(503, message, "workload_grant_unavailable", details);
     }
   }
 
@@ -8527,6 +8573,7 @@ export function createToolGatewayService(
       // AWS refused the minted token: drop it everywhere and rebuild this call's headers with a fresh one.
       const remintAwsCredentials = async () => {
         awsMcpMinter.evict(connection.companyId, connection.id);
+        workloadGrantMinter.evict(connection.companyId, connection.id);
         resolvedCredentials = await resolveCredentialHeaders(session, connection, grant, { forceRefresh: true });
         credentialHeaders = { ...projectedConnectionHeaders(connection), ...resolvedCredentials };
         builtHeaders = buildRemoteHeaders({ session, connection, credentialHeaders, callerHeaders });
@@ -8548,11 +8595,14 @@ export function createToolGatewayService(
             refreshedResponse.headers.get("traceparent"),
         };
         // AWS credentials are minted, not OAuth tokens: say what actually happened.
-        const minted = isAwsMcpConnection(connection);
+        const minted = isAwsMcpConnection(connection) || isWorkloadGrantConnection(connection);
+        const mintedMessage = isAwsMcpConnection(connection)
+          ? "AWS refused the saved credentials, and Paperclip has made new ones. Retry the action explicitly; the original call was not replayed."
+          : "The server refused the workload token, and Paperclip has requested a new one. Retry the action explicitly; the original call was not replayed.";
         throw new ToolGatewayHttpError(
           409,
           minted
-            ? "AWS refused the saved credentials, and Paperclip has made new ones. Retry the action explicitly; the original call was not replayed."
+            ? mintedMessage
             : "The provider rejected the saved OAuth token, which has now been refreshed. Retry the action explicitly; the original call was not replayed.",
           minted ? "credentials_refreshed_retry_required" : "oauth_refreshed_retry_required",
           { connectionId: connection.id, catalogEntryId: entry.id, execution },
@@ -8669,7 +8719,8 @@ export function createToolGatewayService(
         try {
           requestHeaders = await openSession();
         } catch (error) {
-          if (!(error instanceof McpHttpInitializationError && error.status === 401 && isAwsMcpConnection(connection))) throw error;
+          const minted = isAwsMcpConnection(connection) || isWorkloadGrantConnection(connection);
+          if (!(error instanceof McpHttpInitializationError && error.status === 401 && minted)) throw error;
           // AWS refused the cached token while opening the session. No tool ran,
           // so mint a fresh token and open the session once more.
           await remintAwsCredentials();
@@ -8942,7 +8993,7 @@ export function createToolGatewayService(
         headerSummary = builtHeaders.summary;
         await requireExplicitRetryAfterOAuthRefresh(response);
       }
-      if (response.status === 401 && isAwsMcpConnection(connection)) {
+      if (response.status === 401 && (isAwsMcpConnection(connection) || isWorkloadGrantConnection(connection))) {
         // The cached AWS token was refused: mint a fresh one, never replay the call.
         await remintAwsCredentials();
         await requireExplicitRetryAfterOAuthRefresh(response);

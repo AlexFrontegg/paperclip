@@ -12,6 +12,7 @@ import { useCopyAction } from "@/lib/use-copy-action";
 import { cn } from "@/lib/utils";
 import { AppLogo } from "@/pages/apps/AppLogo";
 import { MachineSignInSetup } from "./MachineSignInSetup";
+import { WorkloadGrantSetup } from "./WorkloadGrantSetup";
 import {
   canSubmitGenericConnect,
   clientCredentialsTokenUrlError,
@@ -162,6 +163,7 @@ export function GenericMcpConnectStep({
   onBack,
   onConnect,
   machineSignIn,
+  workloadGrant,
 }: {
   link: string;
   name: string;
@@ -196,12 +198,17 @@ export function GenericMcpConnectStep({
   onConnect: () => void;
   /** Offered only for organization connections: personal connections sign in as the person. */
   machineSignIn?: { companyId: string; applicationId?: string | null; onConnected: (result: ConnectToolAppResult) => void } | null;
+  /** Workload identity sign-in, offered for organization connections when the instance enables it. */
+  workloadGrant?: { companyId: string; applicationId?: string | null; onConnected: (result: ConnectToolAppResult) => void } | null;
 }) {
   const [clientFieldsOpen, setClientFieldsOpen] = useState(false);
-  // Machine sign-in runs its own setup and test, so it is a choice beside the modes, not one of them.
-  const [machineSelected, setMachineSelected] = useState(false);
+  // Machine sign-in and workload identity run their own setup and test, so they are choices beside the modes, not modes.
+  const [ownSetupChoice, setOwnSetupChoice] = useState<"machine" | "workload" | null>(null);
   const { copied: callbackCopied, failed: callbackCopyFailed, copy: copyCallbackUrl } = useCopyAction();
-  const machine = Boolean(machineSelected && machineSignIn);
+  const machine = ownSetupChoice === "machine" && Boolean(machineSignIn);
+  const workload = ownSetupChoice === "workload" && Boolean(workloadGrant);
+  const ownSetup = machine || workload;
+  const ownSetupChoices = [...(machineSignIn ? ["machine" as const] : []), ...(workloadGrant ? ["workload" as const] : [])];
   const headerError = authMode === "custom_headers" ? customHeaderError(headers) : null;
   const canSubmit = canSubmitGenericConnect({
     link,
@@ -221,7 +228,7 @@ export function GenericMcpConnectStep({
   // Stay open while the chosen option still needs something typed into it, so
   // a disabled primary action always has its reason on screen.
   const choiceNeedsInput = (authMode === "bearer" || authMode === "custom_headers" || usesClientCredentials) && !canSubmit;
-  const expanded = advancedOpen || choiceNeedsInput || machine;
+  const expanded = advancedOpen || choiceNeedsInput || ownSetup;
   const showClientFields = clientFieldsOpen
     || oauthClientId.trim().length > 0
     || oauthClientSecret.trim().length > 0
@@ -244,15 +251,18 @@ export function GenericMcpConnectStep({
         : 0;
     if (step === 0) return;
     event.preventDefault();
-    const count = AUTH_OPTIONS.length + (machineSignIn ? 1 : 0);
-    const index = machine ? AUTH_OPTIONS.length : AUTH_OPTIONS.findIndex((option) => option.mode === authMode);
+    const count = AUTH_OPTIONS.length + ownSetupChoices.length;
+    const index = ownSetup
+      ? AUTH_OPTIONS.length + ownSetupChoices.indexOf(ownSetupChoice!)
+      : AUTH_OPTIONS.findIndex((option) => option.mode === authMode);
     const next = (index + step + count) % count;
-    if (next === AUTH_OPTIONS.length) setMachineSelected(true);
+    if (next >= AUTH_OPTIONS.length) setOwnSetupChoice(ownSetupChoices[next - AUTH_OPTIONS.length]!);
     else {
-      setMachineSelected(false);
+      setOwnSetupChoice(null);
       onAuthModeChange(AUTH_OPTIONS[next]!.mode);
     }
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+    // Only this group's own cards: an open own-setup choice nests radios of its own.
+    event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > div > [role="radio"]')[next]?.focus();
   };
 
   const keyField = (label: string | null) => (
@@ -500,7 +510,7 @@ export function GenericMcpConnectStep({
               type="button"
               variant="link"
               className="h-auto p-0 text-xs font-semibold underline underline-offset-2"
-              disabled={submitting || choiceNeedsInput || machine}
+              disabled={submitting || choiceNeedsInput || ownSetup}
               data-testid="generic-mcp-sign-in-toggle"
             >
               {expanded ? "Done" : "Change"}
@@ -515,7 +525,7 @@ export function GenericMcpConnectStep({
             onKeyDown={moveSelection}
           >
             {AUTH_OPTIONS.map((option) => {
-              const selected = !machine && option.mode === authMode;
+              const selected = !ownSetup && option.mode === authMode;
               const fields = selected ? optionFields(option.mode) : null;
               return (
                 <div key={option.mode}>
@@ -527,7 +537,7 @@ export function GenericMcpConnectStep({
                     disabled={submitting}
                     className="bg-background"
                     onClick={() => {
-                      setMachineSelected(false);
+                      setOwnSetupChoice(null);
                       onAuthModeChange(option.mode);
                     }}
                   />
@@ -544,7 +554,7 @@ export function GenericMcpConnectStep({
                   tabIndex={machine ? 0 : -1}
                   disabled={submitting}
                   className="bg-background"
-                  onClick={() => setMachineSelected(true)}
+                  onClick={() => setOwnSetupChoice("machine")}
                 />
                 {machine ? (
                   <div className="px-4 pb-2 pt-3">
@@ -561,12 +571,38 @@ export function GenericMcpConnectStep({
                 ) : null}
               </div>
             ) : null}
+            {workloadGrant ? (
+              <div>
+                <RadioCard
+                  selected={workload}
+                  title="Workload identity"
+                  description="Each agent signs in as itself with a short-lived token. No keys are stored; the server’s authorization server trusts this Paperclip once."
+                  tabIndex={workload ? 0 : -1}
+                  disabled={submitting}
+                  className="bg-background"
+                  onClick={() => setOwnSetupChoice("workload")}
+                />
+                {workload ? (
+                  <div className="px-4 pb-2 pt-3">
+                    <WorkloadGrantSetup
+                      companyId={workloadGrant.companyId}
+                      applicationId={workloadGrant.applicationId}
+                      link={link}
+                      name={name}
+                      onBack={onBack}
+                      onConnected={workloadGrant.onConnected}
+                      beforeFooter={defaults}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </CollapsibleContent>
       </Collapsible>
 
       {/* Machine sign-in owns its footer (Test connection, not Check link) and shows the access line above it. */}
-      {machine ? null : (
+      {ownSetup ? null : (
         <>
           {defaults}
 

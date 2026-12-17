@@ -1,0 +1,252 @@
+// Workload Authorization Grant (draft-carleton-workload-authz-grant) bearer tokens for remote MCP servers, minted at call time.
+import { canonicalResourceIndicator } from "../../tool-access/oauth/metadata.js";
+
+export const JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+export const WORKLOAD_GRANT_PROFILE = "urn:ietf:params:oauth:grant-profile:wag";
+
+const DEFAULT_TOKEN_LIFETIME_SECONDS = 300;
+const MAX_CACHED_TOKENS = 1000;
+/** Mint again this long before expiry, so an in-flight call never carries an expiring token. */
+const MAX_REFRESH_MARGIN_MS = 60_000;
+const TOKEN_REQUEST_TIMEOUT_MS = 10_000;
+
+export type WorkloadGrantErrorCode =
+  | "workload_grant_settings_invalid"
+  | "workload_grant_not_trusted"
+  | "workload_grant_refused"
+  | "workload_grant_unsupported"
+  | "workload_grant_unavailable";
+
+/** A failure with a plain-language message. The server's own error text is never shown. */
+export class WorkloadGrantError extends Error {
+  constructor(
+    readonly code: WorkloadGrantErrorCode,
+    readonly status: number,
+    message: string,
+    readonly health: "degraded" | "error",
+    readonly oauthError?: string,
+  ) {
+    super(message);
+    this.name = "WorkloadGrantError";
+  }
+}
+
+export interface WorkloadGrantSettings {
+  /** The authorization server's issuer identifier, used as the grant audience. */
+  authorizationServerIssuer: string;
+  tokenEndpoint: string;
+  /** The MCP server URL, sent as the RFC 8707 resource. */
+  resource: string;
+  /** The Paperclip issuer the authorization server was told to trust at setup. */
+  trustedIssuer: string | null;
+}
+
+export type PostTokenRequest = (tokenEndpoint: string, body: URLSearchParams) => Promise<Response>;
+
+export interface WorkloadGrantMintInput {
+  companyId: string;
+  connectionId: string;
+  agentId: string | null;
+  settings: WorkloadGrantSettings;
+  /** The caller's guarded transport, so its private-network policy applies to the token request. */
+  postTokenRequest: PostTokenRequest;
+  forceRefresh?: boolean;
+}
+
+export interface WorkloadGrantMinterOptions {
+  signWorkloadGrant(input: {
+    companyId: string;
+    connectionId: string;
+    agentId: string | null;
+    audience: string;
+    expectedIssuer: string | null;
+  }): Promise<{ assertion: string; subject: string }>;
+  now?: () => number;
+}
+
+type CachedToken = { accessToken: string; refreshAt: number };
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function readHttpsUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    return new URL(value).protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where setup records a connection's workload grant settings; its presence marks the connection. */
+export const WORKLOAD_GRANT_CONFIG_KEY = "workloadGrant";
+
+/** A remote MCP connection that signs in with a workload grant. */
+export function isWorkloadGrantConnection(connection: { transport: string; config: unknown }): boolean {
+  return connection.transport === "mcp_remote"
+    && Object.keys(asRecord(asRecord(connection.config)[WORKLOAD_GRANT_CONFIG_KEY])).length > 0;
+}
+
+/** Only workload grant setup writes the settings: generic config writes keep the saved value or none. */
+export function withProtectedWorkloadGrantConfig(incoming: Record<string, unknown>, existing: unknown): Record<string, unknown> {
+  const protectedConfig = { ...incoming };
+  delete protectedConfig[WORKLOAD_GRANT_CONFIG_KEY];
+  const saved = asRecord(existing)[WORKLOAD_GRANT_CONFIG_KEY];
+  return saved === undefined ? protectedConfig : { ...protectedConfig, [WORKLOAD_GRANT_CONFIG_KEY]: saved };
+}
+
+/** Settings saved at setup, rechecked at call time against the connection's live address and sharing. */
+export function workloadGrantSettings(connection: { config: unknown; credentialPolicy: string }): WorkloadGrantSettings {
+  const config = asRecord(connection.config);
+  const saved = asRecord(config[WORKLOAD_GRANT_CONFIG_KEY]);
+  const authorizationServerIssuer = readHttpsUrl(saved.authorizationServerIssuer);
+  const tokenEndpoint = readHttpsUrl(saved.tokenEndpoint);
+  const resource = readHttpsUrl(saved.resource);
+  const liveResource = typeof config.url === "string" ? canonicalResourceIndicator(config.url) : null;
+  const boundToThisServer = resource !== null && liveResource === resource && connection.credentialPolicy === "shared";
+  if (!authorizationServerIssuer || !tokenEndpoint || !boundToThisServer) {
+    throw new WorkloadGrantError(
+      "workload_grant_settings_invalid", 422,
+      "This connection's workload identity settings are incomplete. Reconnect the server.", "error",
+    );
+  }
+  const trustedIssuer = typeof saved.trustedIssuer === "string" ? saved.trustedIssuer : null;
+  return { authorizationServerIssuer, tokenEndpoint, resource, trustedIssuer };
+}
+
+function errorForOAuthResponse(status: number, oauthError: string | undefined): WorkloadGrantError {
+  if (oauthError === "invalid_grant") {
+    return new WorkloadGrantError(
+      "workload_grant_not_trusted", 403,
+      "The authorization server did not accept this company's workload identity. Register the Paperclip issuer there, then try again.",
+      "error", oauthError,
+    );
+  }
+  if (oauthError === "invalid_target" || oauthError === "invalid_scope" || oauthError === "unauthorized_client") {
+    return new WorkloadGrantError(
+      "workload_grant_refused", 403,
+      "The authorization server does not allow this workload to use this server.", "error", oauthError,
+    );
+  }
+  if (oauthError === "unsupported_grant_type") {
+    return new WorkloadGrantError(
+      "workload_grant_unsupported", 422,
+      "The authorization server does not accept workload authorization grants.", "error", oauthError,
+    );
+  }
+  return new WorkloadGrantError(
+    "workload_grant_unavailable", status >= 500 ? 503 : 502,
+    "The authorization server could not issue a token. Try again.", "degraded", oauthError,
+  );
+}
+
+async function readTokenResponse(response: Response): Promise<{ accessToken: string; expiresInSeconds: number }> {
+  const body = asRecord(await response.json().catch(() => null));
+  if (!response.ok) {
+    throw errorForOAuthResponse(response.status, typeof body.error === "string" ? body.error : undefined);
+  }
+  const accessToken = body.access_token;
+  const tokenType = body.token_type;
+  if (typeof accessToken !== "string" || accessToken.length === 0
+    || typeof tokenType !== "string" || tokenType.toLowerCase() !== "bearer") {
+    throw errorForOAuthResponse(502, undefined);
+  }
+  const expiresIn = body.expires_in;
+  const expiresInSeconds = typeof expiresIn === "number" && expiresIn > 0 ? expiresIn : DEFAULT_TOKEN_LIFETIME_SECONDS;
+  return { accessToken, expiresInSeconds };
+}
+
+export function createWorkloadGrantMinter(options: WorkloadGrantMinterOptions) {
+  const now = options.now ?? Date.now;
+  const tokens = new Map<string, CachedToken>();
+  const inFlight = new Map<string, Promise<string>>();
+
+  const cacheKey = (input: WorkloadGrantMintInput, subject: string) =>
+    JSON.stringify([input.companyId, input.connectionId, subject, input.settings]);
+
+  function remember(key: string, token: CachedToken) {
+    tokens.delete(key);
+    tokens.set(key, token);
+    if (tokens.size > MAX_CACHED_TOKENS) tokens.delete(tokens.keys().next().value!);
+  }
+
+  async function exchange(input: WorkloadGrantMintInput): Promise<{ accessToken: string; refreshAt: number }> {
+    const { assertion } = await options.signWorkloadGrant({
+      companyId: input.companyId,
+      connectionId: input.connectionId,
+      agentId: input.agentId,
+      audience: input.settings.authorizationServerIssuer,
+      expectedIssuer: input.settings.trustedIssuer,
+    });
+    const body = new URLSearchParams({
+      grant_type: JWT_BEARER_GRANT_TYPE,
+      assertion,
+      resource: input.settings.resource,
+    });
+    const { accessToken, expiresInSeconds } = await readTokenResponse(
+      await input.postTokenRequest(input.settings.tokenEndpoint, body),
+    );
+    const lifetimeMs = expiresInSeconds * 1000;
+    const refreshMarginMs = Math.min(MAX_REFRESH_MARGIN_MS, lifetimeMs / 5);
+    return { accessToken, refreshAt: now() + lifetimeMs - refreshMarginMs };
+  }
+
+  return {
+    /** The Authorization header for one caller. Agent callers each get their own token. */
+    async authorization(input: WorkloadGrantMintInput): Promise<Record<string, string>> {
+      const subjectKey = cacheKey(input, input.agentId ? `agent:${input.agentId}` : "connection");
+      const cached = tokens.get(subjectKey);
+      if (cached && !input.forceRefresh && cached.refreshAt > now()) {
+        return { Authorization: `Bearer ${cached.accessToken}` };
+      }
+      let pending = inFlight.get(subjectKey);
+      if (!pending || input.forceRefresh) {
+        const exchanged: Promise<string> = exchange(input).then((token) => {
+          remember(subjectKey, token);
+          return token.accessToken;
+        }).finally(() => {
+          if (inFlight.get(subjectKey) === exchanged) inFlight.delete(subjectKey);
+        });
+        inFlight.set(subjectKey, exchanged);
+        pending = exchanged;
+      }
+      return { Authorization: `Bearer ${await pending}` };
+    },
+
+    /** Drops every cached token for a connection, for example after a 401 or a settings change. */
+    evict(companyId: string, connectionId: string) {
+      const prefix = JSON.stringify([companyId, connectionId]).slice(0, -1);
+      for (const key of tokens.keys()) if (key.startsWith(prefix)) tokens.delete(key);
+    },
+  };
+}
+
+export type WorkloadGrantMinter = ReturnType<typeof createWorkloadGrantMinter>;
+
+const sharedMinters = new WeakMap<object, WorkloadGrantMinter>();
+
+/** One minter per database, so the gateway and health checks share tokens and evictions. */
+export function sharedWorkloadGrantMinter(
+  owner: object,
+  signWorkloadGrant: WorkloadGrantMinterOptions["signWorkloadGrant"],
+): WorkloadGrantMinter {
+  let minter = sharedMinters.get(owner);
+  if (!minter) {
+    minter = createWorkloadGrantMinter({ signWorkloadGrant });
+    sharedMinters.set(owner, minter);
+  }
+  return minter;
+}
+
+/** The token endpoint request: a form POST that never follows redirects and never holds a tool call long. */
+export function workloadGrantTokenRequest(
+  fetchGuarded: (url: string, init: RequestInit) => Promise<Response>,
+): PostTokenRequest {
+  return (tokenEndpoint, body) => fetchGuarded(tokenEndpoint, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body,
+    signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
+  });
+}

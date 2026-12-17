@@ -270,6 +270,7 @@ export function normalizeExperimentalSettings(raw: unknown): InstanceExperimenta
       // GitHub review bots graduated from Experimental; ignore historical off values.
       enableGitHubReviewBots: true,
       enableMemoryConnectors: parsed.data.enableMemoryConnectors ?? false,
+      enableWorkloadAuthorizationGrant: parsed.data.enableWorkloadAuthorizationGrant ?? false,
       enablePaperclipNotebook: parsed.data.enablePaperclipNotebook ?? false,
       enableGoogleWorkspaceConnector: parsed.data.enableGoogleWorkspaceConnector ?? false,
       enableCases: parsed.data.enableCases ?? false,
@@ -333,6 +334,7 @@ export function normalizeExperimentalSettings(raw: unknown): InstanceExperimenta
     enableChatConnectors: false,
     enableGitHubReviewBots: true,
     enableMemoryConnectors: false,
+    enableWorkloadAuthorizationGrant: false,
     enablePaperclipNotebook: false,
     enableGoogleWorkspaceConnector: false,
     enableAwsConnector: true,
