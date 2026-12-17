@@ -60,7 +60,8 @@ type Dependencies = OAuthTransport & {
   nextAvailableConnectionName(requestedName: string, existingNames: readonly string[]): string;
 };
 
-type AuthorizationServer = { issuer: string; tokenEndpoint: string };
+/** `grantAdvertised` is a hint only: a server may list the grant once Paperclip's issuer is registered. */
+type AuthorizationServer = { issuer: string; tokenEndpoint: string; grantAdvertised: boolean };
 
 const NOT_CONFIGURED = { code: "workload_grant_not_configured" };
 
@@ -82,7 +83,7 @@ export function createWorkloadGrantSetup(db: Db, deps: Dependencies) {
     }
   }
 
-  /** RFC 8414 / OIDC metadata naming this same issuer, with a token endpoint that accepts workload grants. */
+  /** RFC 8414 / OIDC metadata naming this same issuer, with a token endpoint. */
   async function authorizationServerMetadata(issuer: string): Promise<AuthorizationServer | null> {
     for (const url of wellKnownMetadataUrls(issuer)) {
       const metadata = await fetchJson(url);
@@ -90,13 +91,11 @@ export function createWorkloadGrantSetup(db: Db, deps: Dependencies) {
       if (typeof metadata.issuer !== "string" || !sameOAuthIssuer(metadata.issuer, issuer)) continue;
       const profiles = normalizeOauthScopes(metadata.authorization_grant_profiles_supported);
       const grants = normalizeOauthScopes(metadata.grant_types_supported);
-      const advertised = profiles.includes(WORKLOAD_GRANT_PROFILE) || grants.includes(JWT_BEARER_GRANT_TYPE);
-      if (!advertised && (profiles.length > 0 || grants.length > 0)) {
-        throw unprocessable("This server's authorization server doesn't accept workload authorization grants.", {
-          code: "workload_grant_unsupported",
-        });
-      }
-      return { issuer: metadata.issuer.trim(), tokenEndpoint: assertOAuthEndpointUrl("token", metadata.token_endpoint) };
+      return {
+        issuer: metadata.issuer.trim(),
+        tokenEndpoint: assertOAuthEndpointUrl("token", metadata.token_endpoint),
+        grantAdvertised: profiles.includes(WORKLOAD_GRANT_PROFILE) || grants.includes(JWT_BEARER_GRANT_TYPE),
+      };
     }
     return null;
   }
@@ -140,7 +139,7 @@ export function createWorkloadGrantSetup(db: Db, deps: Dependencies) {
   }
 
   function statusFor(connection: typeof toolConnections.$inferSelect): WorkloadGrantStatus {
-    const settings = workloadGrantSettings(asRecord(connection.config));
+    const settings = workloadGrantSettings(connection);
     if (!settings.trustedIssuer) throw unprocessable("This connection's workload identity settings are incomplete.", NOT_CONFIGURED);
     const origin = workloadIdentityIssuerOrigin();
     const currentIssuer = origin.available ? workloadIdentityIssuer(origin.origin, connection.companyId) : null;
@@ -150,6 +149,7 @@ export function createWorkloadGrantSetup(db: Db, deps: Dependencies) {
       jwksUri: `${settings.trustedIssuer}/jwks.json`,
       discoveryUrl: `${settings.trustedIssuer}/.well-known/openid-configuration`,
       issuerChanged: currentIssuer !== settings.trustedIssuer,
+      grantAdvertised: asRecord(asRecord(connection.config)[WORKLOAD_GRANT_CONFIG_KEY]).grantAdvertised === true,
       authorizationServerIssuer: settings.authorizationServerIssuer,
       tokenEndpoint: settings.tokenEndpoint,
       resource: settings.resource,
@@ -200,6 +200,7 @@ export function createWorkloadGrantSetup(db: Db, deps: Dependencies) {
       tokenEndpoint: authorizationServer.tokenEndpoint,
       resource,
       trustedIssuer: workloadIdentityIssuer(origin.origin, companyId),
+      grantAdvertised: authorizationServer.grantAdvertised,
       jwtType: WORKLOAD_GRANT_JWT_TYPE,
     };
 
@@ -271,7 +272,7 @@ export function createWorkloadGrantSetup(db: Db, deps: Dependencies) {
         companyId,
         connectionId,
         agentId: null,
-        settings: workloadGrantSettings(asRecord(connection.config)),
+        settings: workloadGrantSettings(connection),
         postTokenRequest: workloadGrantTokenRequest(fetchRemoteHttpUrl),
         forceRefresh: true,
       });

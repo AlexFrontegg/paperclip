@@ -4,6 +4,7 @@ import {
   WorkloadGrantError,
   createWorkloadGrantMinter,
   isWorkloadGrantConnection,
+  withProtectedWorkloadGrantConfig,
   workloadGrantSettings,
   type WorkloadGrantSettings,
 } from "./minter.js";
@@ -92,13 +93,25 @@ describe("workload grant minter", () => {
     expect(await mint("agent-1")).toEqual({ Authorization: "Bearer t" });
   });
 
-  it("reads settings saved at setup and marks only workload grant connections", () => {
+  it("reads settings saved at setup only for a shared connection still pointed at that server", () => {
     const config = { url: settings.resource, workloadGrant: { ...settings } };
-    expect(workloadGrantSettings(config)).toEqual(settings);
+    expect(workloadGrantSettings({ config, credentialPolicy: "shared" })).toEqual(settings);
     expect(isWorkloadGrantConnection({ transport: "mcp_remote", config })).toBe(true);
     expect(isWorkloadGrantConnection({ transport: "mcp_remote", config: { url: settings.resource } })).toBe(false);
     expect(isWorkloadGrantConnection({ transport: "stdio", config })).toBe(false);
-    expect(() => workloadGrantSettings({ workloadGrant: { ...settings, tokenEndpoint: "http://auth.example.test/token" } }))
+    expect(() => workloadGrantSettings({ config, credentialPolicy: "per_user" })).toThrow(WorkloadGrantError);
+    expect(() => workloadGrantSettings({ config: { ...config, url: "https://other.example.test/mcp" }, credentialPolicy: "shared" }))
       .toThrow(WorkloadGrantError);
+    expect(() => workloadGrantSettings({
+      config: { ...config, workloadGrant: { ...settings, tokenEndpoint: "http://auth.example.test/token" } }, credentialPolicy: "shared",
+    })).toThrow(WorkloadGrantError);
+  });
+
+  it("lets only workload grant setup write the saved settings", () => {
+    const saved = { url: settings.resource, workloadGrant: { ...settings } };
+    const forged = { url: settings.resource, workloadGrant: { ...settings, tokenEndpoint: "https://evil.example.test/token" } };
+    expect(withProtectedWorkloadGrantConfig(forged, null)).toEqual({ url: settings.resource });
+    expect(withProtectedWorkloadGrantConfig(forged, saved)).toEqual(saved);
+    expect(withProtectedWorkloadGrantConfig({ url: settings.resource }, saved)).toEqual(saved);
   });
 });

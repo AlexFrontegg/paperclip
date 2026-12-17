@@ -1,4 +1,5 @@
 // Workload Authorization Grant (draft-carleton-workload-authz-grant) bearer tokens for remote MCP servers, minted at call time.
+import { canonicalResourceIndicator } from "../../tool-access/oauth/metadata.js";
 
 export const JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 export const WORKLOAD_GRANT_PROFILE = "urn:ietf:params:oauth:grant-profile:wag";
@@ -7,6 +8,7 @@ const DEFAULT_TOKEN_LIFETIME_SECONDS = 300;
 const MAX_CACHED_TOKENS = 1000;
 /** Mint again this long before expiry, so an in-flight call never carries an expiring token. */
 const MAX_REFRESH_MARGIN_MS = 60_000;
+const TOKEN_REQUEST_TIMEOUT_MS = 10_000;
 
 export type WorkloadGrantErrorCode =
   | "workload_grant_settings_invalid"
@@ -86,13 +88,24 @@ export function isWorkloadGrantConnection(connection: { transport: string; confi
     && Object.keys(asRecord(asRecord(connection.config)[WORKLOAD_GRANT_CONFIG_KEY])).length > 0;
 }
 
-/** Settings saved at setup, rechecked at call time. */
-export function workloadGrantSettings(config: Record<string, unknown>): WorkloadGrantSettings {
+/** Only workload grant setup writes the settings: generic config writes keep the saved value or none. */
+export function withProtectedWorkloadGrantConfig(incoming: Record<string, unknown>, existing: unknown): Record<string, unknown> {
+  const protectedConfig = { ...incoming };
+  delete protectedConfig[WORKLOAD_GRANT_CONFIG_KEY];
+  const saved = asRecord(existing)[WORKLOAD_GRANT_CONFIG_KEY];
+  return saved === undefined ? protectedConfig : { ...protectedConfig, [WORKLOAD_GRANT_CONFIG_KEY]: saved };
+}
+
+/** Settings saved at setup, rechecked at call time against the connection's live address and sharing. */
+export function workloadGrantSettings(connection: { config: unknown; credentialPolicy: string }): WorkloadGrantSettings {
+  const config = asRecord(connection.config);
   const saved = asRecord(config[WORKLOAD_GRANT_CONFIG_KEY]);
   const authorizationServerIssuer = readHttpsUrl(saved.authorizationServerIssuer);
   const tokenEndpoint = readHttpsUrl(saved.tokenEndpoint);
   const resource = readHttpsUrl(saved.resource);
-  if (!authorizationServerIssuer || !tokenEndpoint || !resource) {
+  const liveResource = typeof config.url === "string" ? canonicalResourceIndicator(config.url) : null;
+  const boundToThisServer = resource !== null && liveResource === resource && connection.credentialPolicy === "shared";
+  if (!authorizationServerIssuer || !tokenEndpoint || !boundToThisServer) {
     throw new WorkloadGrantError(
       "workload_grant_settings_invalid", 422,
       "This connection's workload identity settings are incomplete. Reconnect the server.", "error",
@@ -226,7 +239,7 @@ export function sharedWorkloadGrantMinter(
   return minter;
 }
 
-/** The token endpoint request: a form POST that never follows redirects. */
+/** The token endpoint request: a form POST that never follows redirects and never holds a tool call long. */
 export function workloadGrantTokenRequest(
   fetchGuarded: (url: string, init: RequestInit) => Promise<Response>,
 ): PostTokenRequest {
@@ -234,5 +247,6 @@ export function workloadGrantTokenRequest(
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body,
+    signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
   });
 }

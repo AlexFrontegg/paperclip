@@ -261,7 +261,8 @@ export function GenericMcpConnectStep({
       setOwnSetupChoice(null);
       onAuthModeChange(AUTH_OPTIONS[next]!.mode);
     }
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+    // Only this group's own cards: an open own-setup choice nests radios of its own.
+    event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > div > [role="radio"]')[next]?.focus();
   };
 
   const keyField = (label: string | null) => (

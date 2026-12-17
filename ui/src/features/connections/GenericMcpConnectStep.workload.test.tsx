@@ -16,6 +16,7 @@ const status: WorkloadGrantStatus = {
   jwksUri: "https://paperclip.example/oidc/companies/company-1/jwks.json",
   discoveryUrl: "https://paperclip.example/oidc/companies/company-1/.well-known/openid-configuration",
   issuerChanged: false,
+  grantAdvertised: true,
   authorizationServerIssuer: "https://auth.example",
   tokenEndpoint: "https://auth.example/oauth/token",
   resource: "https://mcp.example/mcp",
@@ -79,6 +80,7 @@ describe("Workload identity in the custom server step", () => {
     });
     expect(container.querySelector('[data-testid="workload-grant-setup"]')).not.toBeNull();
     expect(radio("Workload identity")!.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(radio("Workload identity"));
   });
 
   it("shows the issuer to register, then tests and hands back the connected result", async () => {

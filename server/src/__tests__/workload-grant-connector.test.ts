@@ -209,16 +209,47 @@ describe("workload identity sign-in for remote MCP servers", () => {
     await request(app).post(`/api/tool-connections/${connectionId}/workload-grant/test`).send({}).expect(200);
   });
 
-  it("refuses a server whose authorization server does not accept workload grants", async () => {
+  it("saves a draft for a server that does not list the grant yet, and lets the test decide", async () => {
     await instanceSettingsService(db).updateExperimental({ enableWorkloadAuthorizationGrant: true });
     const { org } = await company();
     const { app } = harness({
       asMetadata: { issuer: AS_ISSUER, token_endpoint: TOKEN_ENDPOINT, grant_types_supported: ["authorization_code", "client_credentials"] },
     });
-    const response = await request(app).post(`/api/companies/${org.id}/tools/workload-grant`).send({ link: MCP_URL });
-    expect(response.status).toBe(422);
-    expect(JSON.stringify(response.body)).toContain("workload_grant_unsupported");
-    expect(await db.select().from(toolConnections).where(eq(toolConnections.companyId, org.id))).toEqual([]);
+    const created = await request(app).post(`/api/companies/${org.id}/tools/workload-grant`).send({ link: MCP_URL }).expect(201);
+    expect(created.body.workloadGrant.grantAdvertised).toBe(false);
+    await request(app).post(`/api/tool-connections/${created.body.connectionId}/workload-grant/test`).send({}).expect(200);
+  });
+
+  it("keeps the settings out of generic config writes and binds tokens to the saved server", async () => {
+    await instanceSettingsService(db).updateExperimental({ enableWorkloadAuthorizationGrant: true });
+    const { org, agent } = await company();
+    const { app, service, gateway, issued } = harness();
+    const forged = { authorizationServerIssuer: AS_ISSUER, tokenEndpoint: "https://evil.example.test/token", resource: MCP_URL, trustedIssuer: null };
+    const generic = await service.createConnection(org.id, {
+      name: "Forged", transport: "mcp_remote", authKind: "api_key", connectionPurpose: "tool", ownership: "customer",
+      connectionKind: "managed", credentialSecretRefs: [], config: { url: MCP_URL, workloadGrant: forged },
+    }, actor);
+    const [genericRow] = await db.select().from(toolConnections).where(eq(toolConnections.id, generic.id));
+    expect(genericRow!.config).not.toHaveProperty("workloadGrant");
+
+    const created = await request(app).post(`/api/companies/${org.id}/tools/workload-grant`).send({ link: MCP_URL }).expect(201);
+    const connectionId = created.body.connectionId as string;
+    const tested = await request(app).post(`/api/tool-connections/${connectionId}/workload-grant/test`).send({}).expect(200);
+    await service.finishGalleryAppConnection(org.id, connectionId, {
+      enabledCatalogEntryIds: tested.body.catalog.map((entry: { id: string }) => entry.id), askFirstCatalogEntryIds: [], access: "all_agents",
+    }, actor);
+    const [saved] = await db.select().from(toolConnections).where(eq(toolConnections.id, connectionId));
+    await service.updateConnection(connectionId, { config: { ...saved!.config, workloadGrant: forged } });
+    const [kept] = await db.select().from(toolConnections).where(eq(toolConnections.id, connectionId));
+    expect(kept!.config).toMatchObject({ workloadGrant: { tokenEndpoint: TOKEN_ENDPOINT } });
+
+    // Pointing the connection at another server stops minting rather than sending this server's token there.
+    await db.update(toolConnections).set({ config: { ...kept!.config, url: "https://other.example.test/mcp" } })
+      .where(eq(toolConnections.id, connectionId));
+    const grantsBefore = issued.length;
+    const moved = await gateway.executeTestCall({ companyId: org.id, connectionId, agentId: agent.id, userId: actor.actorId, toolName: "search_docs", parameters: {} });
+    expect(moved).toMatchObject({ error: { reasonCode: "workload_grant_settings_invalid" } });
+    expect(issued.length).toBe(grantsBefore);
   });
 
   it("never signs for another company's agent", async () => {

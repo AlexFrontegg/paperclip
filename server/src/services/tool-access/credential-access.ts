@@ -195,7 +195,7 @@ export function createConnectionCredentialAccess(db: Db, { secrets, audit, verce
         companyId: connection.companyId,
         connectionId: connection.id,
         agentId: actor?.actorType === "agent" ? actor.actorId ?? null : null,
-        settings: workloadGrantSettings(asRecord(connection.config)),
+        settings: workloadGrantSettings(connection),
         postTokenRequest: workloadGrantTokenRequest(fetchRemoteHttpUrl),
         forceRefresh: options.forceRefresh,
       });

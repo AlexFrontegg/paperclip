@@ -5133,7 +5133,7 @@ export function createToolGatewayService(
         companyId: connection.companyId,
         connectionId: connection.id,
         agentId: session.agentId,
-        settings: workloadGrantSettings(asRecord(connection.config) ?? {}),
+        settings: workloadGrantSettings(connection),
         postTokenRequest: workloadGrantTokenRequest((url, init) => options.remoteHttpRequest
           ? options.remoteHttpRequest(url, init)
           : guardedRemoteHttpFetch(url, init, remoteHttpFetchOptions())),

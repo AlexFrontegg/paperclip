@@ -47,6 +47,7 @@ export interface WorkloadGrantSetupProps {
   applicationId?: string | null;
   client?: WorkloadGrantClient;
   initialStatus?: WorkloadGrantStatus | null;
+  initialError?: string | null;
   onBack: () => void;
   onConnected: (result: ConnectToolAppResult) => void;
   /** Shown above the footer, such as who gets access to the connection. */
@@ -61,13 +62,14 @@ export function WorkloadGrantSetup({
   applicationId,
   client = workloadGrantApiClient,
   initialStatus = null,
+  initialError = null,
   onBack,
   onConnected,
   beforeFooter,
 }: WorkloadGrantSetupProps) {
   const [authorizationServer, setAuthorizationServer] = useState("");
   const [status, setStatus] = useState<WorkloadGrantStatus | null>(initialStatus);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState<"creating" | "testing" | null>(null);
   const storageKey = draftStorageKey(companyId, applicationId, link);
   const [restoring, setRestoring] = useState(() => !initialStatus && Boolean(readDraftId(storageKey)));
@@ -158,6 +160,12 @@ export function WorkloadGrantSetup({
             In the authorization server at {status.authorizationServerIssuer}, add this Paperclip issuer as a trusted
             workload identity provider. These values aren’t secret.
           </p>
+          {status.grantAdvertised ? null : (
+            <p className="text-xs text-muted-foreground">
+              This authorization server doesn’t list workload authorization grants yet. Some list them only after an
+              issuer is registered. Test connection shows whether it accepts them.
+            </p>
+          )}
           <CopyField label="Issuer" value={status.issuer} />
           <CopyField label="Key set (JWKS) URL" value={status.jwksUri} />
           <CopyField label="Audience" value={status.authorizationServerIssuer} />

@@ -20,6 +20,8 @@ export interface WorkloadGrantStatus {
   discoveryUrl: string;
   /** True when the instance's public address changed after setup, so the trusted issuer no longer matches. */
   issuerChanged: boolean;
+  /** Whether the authorization server's metadata lists the grant. Some list it only after the issuer is registered. */
+  grantAdvertised: boolean;
   authorizationServerIssuer: string;
   tokenEndpoint: string;
   resource: string;

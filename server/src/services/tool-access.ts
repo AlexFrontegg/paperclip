@@ -56,6 +56,7 @@ import { createOAuthRefreshLeases } from "./tool-access/oauth/refresh-leases.js"
 import { createLegacyOAuthRefresh } from "./tool-access/oauth/connection-refresh.js";
 import { createClientCredentialsService } from "./tool-access/oauth/client-credentials-service.js";
 import { createWorkloadGrantSetup } from "./connectors/workload-grant/setup.js";
+import { withProtectedWorkloadGrantConfig } from "./connectors/workload-grant/minter.js";
 import { createOAuthGrantRefresh } from "./tool-access/oauth/grant-refresh.js";
 import { createGitHubGrantContinuity } from "./tool-access/github-grant-continuity.js";
 import { createToolRuntimeHealth } from "./tool-access/runtime/health.js";
@@ -5014,9 +5015,9 @@ export function toolAccessService(
         throw unprocessable("Only tool connections can be created here");
       if (transport === "chat_sdk" || transport === "voice")
         throw unprocessable("Chat and voice connections cannot be created here");
-      const config = normalizeGoogleSheetsConnectionConfig(
+      const config = withProtectedWorkloadGrantConfig(normalizeGoogleSheetsConnectionConfig(
         input.config ?? input.transportConfig ?? {},
-      );
+      ), null);
       await assertConnectorConnectionSetupEnabled({ config, applicationId, companyId });
       // Validate company-scoped references before touching a caller-supplied
       // network endpoint. Besides failing fast, this keeps cross-company
@@ -5141,9 +5142,9 @@ export function toolAccessService(
         });
       }
       if (existing.connectionPurpose === "ai" && (input.config || input.transportConfig || input.credentialRefs || input.credentialSecretRefs || (input.credentialPolicy && input.credentialPolicy !== existing.credentialPolicy))) throw badRequest("Use AI account reconnect to change credentials. Provider, sign-in method, and ownership cannot be changed.");
-      const config = normalizeGoogleSheetsConnectionConfig(
+      const config = withProtectedWorkloadGrantConfig(normalizeGoogleSheetsConnectionConfig(
         input.config ?? input.transportConfig ?? existing.config,
-      );
+      ), existing.config);
       if (input.config?.methodConfig !== undefined && typeof config.sourceTemplateKey === "string") {
         const app = getConnectableAppDefinition(config.sourceTemplateKey);
         if (app) normalizeConnectionMethodConfig(connectionMethodForConnection(app, { ...existing, config }), asRecord(config.methodConfig));
