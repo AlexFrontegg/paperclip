@@ -9066,6 +9066,25 @@ registry.registerPath({
   },
 });
 
+registry.registerPath({
+  method: "get",
+  path: "/api/companies/{companyId}/workload-identity",
+  tags: ["companies"],
+  summary: "Get the company's workload identity issuer and published signing keys",
+  request: { params: z.object({ companyId: z.string() }) },
+  responses: { 200: r.ok(), 401: r.unauthorized, 403: r.forbidden },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/companies/{companyId}/workload-identity/keys/rotate",
+  tags: ["companies"],
+  summary: "Create or rotate the company's workload identity signing key",
+  description: "Requires tools:manage_connections. The previous key stays published until the next rotation. Returns 409 when PAPERCLIP_WIP_ISSUER_ORIGIN is not configured.",
+  request: { params: z.object({ companyId: z.string() }) },
+  responses: { 201: r.ok(), 401: r.unauthorized, 403: r.forbidden, 409: r.conflict },
+});
+
 // ─── Execution workspaces ─────────────────────────────────────────────────────
 
 registry.registerPath({

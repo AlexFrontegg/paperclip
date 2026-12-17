@@ -100,6 +100,8 @@ import { companyRoutes } from "./routes/companies.js";
 import { companySkillRoutes } from "./routes/company-skills.js";
 import { companySkillPolicyRoutes } from "./routes/company-skill-policy.js";
 import { inboxAgentPolicyRoutes } from "./routes/inbox-agent-policy.js";
+import { workloadIdentityPublicRoutes, workloadIdentityRoutes } from "./routes/workload-identity.js";
+import { parseWorkloadIdentityIssuerOrigin } from "./services/workload-identity/keys.js";
 import { builtInAgentRoutes } from "./routes/built-in-agents.js";
 import { folderRoutes } from "./routes/folders.js";
 import { summarySlotRoutes } from "./routes/summary-slots.js";
@@ -567,6 +569,11 @@ export async function createApp(
     pluginWorkerManager: workerManager,
   }));
   app.use(museTransportRoutes(db, opts.authPublicBaseUrl));
+  let workloadIdentityIssuerOrigin: string | null = null;
+  try { workloadIdentityIssuerOrigin = parseWorkloadIdentityIssuerOrigin(process.env.PAPERCLIP_WIP_ISSUER_ORIGIN); }
+  catch (error) { logger.warn({ err: error }, "Workload identity is disabled: PAPERCLIP_WIP_ISSUER_ORIGIN is invalid."); }
+  // Public issuer documents; mounted before the public MCP router, which also claims /.well-known/oauth-authorization-server.
+  app.use(workloadIdentityPublicRoutes(db, workloadIdentityIssuerOrigin));
   app.use(publicMcpIngress);
   // Connection-intent tools carry their own short-lived, run-bound bearer and
   // must be reachable by remote adapters that intentionally do not receive an
@@ -709,6 +716,7 @@ export async function createApp(
   api.use(summarySlotRoutes(db));
   api.use(statusCardRoutes(db));
   api.use(teamsCatalogRoutes(db));
+  api.use(workloadIdentityRoutes(db, workloadIdentityIssuerOrigin));
   // The setup-token login session service. The router builds it and hands it
   // back through the callback below, so the shutdown hook can cancel every live
   // session (SR-4).

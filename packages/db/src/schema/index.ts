@@ -254,6 +254,7 @@ export { agentCommentary } from "./agent_commentary.js";
 
 
 export { agentIdentityKeys } from "./agent_identity_keys.js";
+export { workloadIdentityKeys, type WorkloadIdentityKeyStatus } from "./workload_identity_keys.js";
 
 export { chatVoiceReports } from "./chat_voice_reports.js";
 

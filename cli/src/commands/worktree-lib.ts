@@ -58,8 +58,10 @@ export type WorktreeSeedPlan = {
   nullifyColumns: Record<string, string[]>;
 };
 
+const IDENTITY_KEY_TABLES = ["agent_identity_keys", "workload_identity_keys"];
+
 const MINIMAL_WORKTREE_EXCLUDED_TABLES = [
-  "agent_identity_keys",
+  ...IDENTITY_KEY_TABLES,
   "activity_log",
   "agent_runtime_state",
   "agent_task_sessions",
@@ -122,7 +124,7 @@ export function resolveWorktreeSeedPlan(mode: WorktreeSeedMode): WorktreeSeedPla
   if (mode === "full") {
     return {
       mode,
-      excludedTables: ["agent_identity_keys"],
+      excludedTables: [...IDENTITY_KEY_TABLES],
       nullifyColumns: {},
     };
   }

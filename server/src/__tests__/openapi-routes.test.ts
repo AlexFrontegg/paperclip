@@ -70,6 +70,7 @@ const apiPrefixes: Record<string, string> = {
   "ready.ts": "/api/ready",
   "liveness.ts": "/api/liveness",
   "inbox-agent-policy.ts": "/api",
+  "workload-identity.ts": "/api",
   "inbox-dismissals.ts": "/api",
   "instance-database-backups.ts": "/api",
   "instance-settings.ts": "/api",
@@ -149,6 +150,10 @@ const explicitOpenApiOperationCoverageExclusions = new Set([
   "GET /mcp/runner/oauth/authorize",
   "POST /mcp/runner/oauth/token",
   "POST /mcp/runner/oauth/revoke",
+  // Workload identity issuer documents follow RFC 7517/8414; see doc/WORKLOAD-IDENTITY.md.
+  "GET /wip/c/{companyId}/jwks.json",
+  "GET /.well-known/oauth-authorization-server/wip/c/{companyId}",
+  "GET /wip/c/{companyId}/.well-known/openid-configuration",
   // This endpoint is authenticated by the provider signature rather than by a
   // Paperclip board/agent credential. It intentionally stays out of the public
   // board API document, while this exact exclusion keeps route coverage honest.
@@ -193,6 +198,7 @@ function normalizeExpressPath(routePath: string) {
 function resolveMountedPath(file: string, prefix: string, routePath: string) {
   if (file === "connection-event-wake.ts") return routePath;
   if (file === "public-mcp.ts" && (routePath.startsWith("/mcp/oauth/") || routePath.startsWith("/.well-known/"))) return routePath;
+  if (file === "workload-identity.ts" && (routePath.startsWith("/wip/") || routePath.startsWith("/.well-known/"))) return routePath;
   if (
     (file === "chat-channels.ts" || file === "email.ts") &&
     routePath.startsWith("/api/chat-webhooks/")
