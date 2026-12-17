@@ -599,7 +599,7 @@
     "packages/shared/src/validators/workspace-repository.ts": "e753942ce573ad0389a61b27a40a976a31949684",
     "packages/shared/src/work-product.test.ts": "0fdfb875549416b2fe9347e3ba625bdc44bd6034",
     "packages/shared/src/workflows.ts": "5e07086a4c22e224ee152a62505d3aecabc81923",
-    "packages/shared/src/workload-grant.ts": "038818901db380f49170bf05b1af792386d431ec",
+    "packages/shared/src/workload-grant.ts": "3802c468ffccf9c815afb707d7ca4b3c3df92a09",
     "packages/shared/src/workspace-commands.test.ts": "ee609120591e981c679cf50f84ff020ab8c9fde1",
     "packages/shared/src/workspace-commands.ts": "c567b4f8d934dc13f9081cd8ce03656a08471e20",
     "packages/shared/src/workspace-file-resource.test.ts": "1a64f06528356e9695eab61faeeb4bfaafd9989d",
