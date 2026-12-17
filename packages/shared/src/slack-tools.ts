@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHAT_THREAD_REPLY_MODES } from "./types/chat-channels.js";
 
 export const slackSearchConfigSchema = z
   .object({
@@ -72,6 +73,22 @@ function tool<N extends string, S extends z.ZodRawShape>(
  * No model-supplied method, token, identity, workspace or upload URL.
  * The optional endpoint selector is authorized against the assigned agent on every call. */
 export const SLACK_TOOLS = [
+  tool(
+    "skip_reply",
+    "paperclip.skip_reply",
+    [],
+    "read",
+    "Finish this turn without a reply in the Slack thread. Use it when the new messages are not for you, or when a person asks you not to answer. Your final response stays in Paperclip. Sends nothing to Slack.",
+    {},
+  ),
+  tool(
+    "set_thread_replies",
+    "paperclip.set_thread_replies",
+    [],
+    "write",
+    "Choose which later replies in this Slack channel thread start your work, when a person asks for it. Use mentions_only to stay quiet until someone tags you, every_reply to join again, or default to return to the channel setting. Changes only this thread. Sends nothing to Slack.",
+    { mode: z.enum([...CHAT_THREAD_REPLY_MODES, "default"]) },
+  ),
   tool(
     "open_dm",
     "conversations.open",

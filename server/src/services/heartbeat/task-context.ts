@@ -395,6 +395,9 @@ export async function prepareHeartbeatTaskContext(db: Db, input: HeartbeatTaskCo
     slackCommand: issueContext?.chatAssignedAgentId === agent.id
       ? issueContext.chatSlackCommand
       : null,
+    slackThreadReplyMode: issueContext?.chatAssignedAgentId === agent.id
+      ? issueContext.chatThreadReplyMode
+      : null,
     nativeRunner: agent.adapterType === "paperclip_runner",
     interaction: {
       kind: readNonEmptyString(context.interactionKind),

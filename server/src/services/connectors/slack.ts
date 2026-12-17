@@ -2,8 +2,9 @@ import { authorizeSlackDocument } from "./slack-document.js";
 import { slackDelivery } from "./slack-delivery.js";
 import { slackMessage } from "./slack-message.js";
 import { executeSlackWrite } from "./slack-writes.js";
+import { setSlackThreadReplies, skipSlackReply } from "./slack/thread-replies.js";
 import { slackBotCatalogIsCurrent, syncSlackBotTools } from "./slack-catalog.js";
-import { SLACK_TOOLS } from "@paperclipai/shared";
+import { SLACK_TOOLS, type ChatThreadReplyMode } from "@paperclipai/shared";
 import { measureRunPhase } from "../execution-preparation-timing.js";
 import { measureRunTransaction } from "../execution-transaction-timing.js";
 import { prepareSlackEndpoints } from "./slack-endpoint-preparation.js";
@@ -157,6 +158,9 @@ export async function executeSlackTool(
     if (!users.has(user)) users.set(user, upstream(method, args));
     return users.get(user)!;
   };
+  if (name === "slack_skip_reply") return skipSlackReply(db, binding, authority);
+  if (name === "slack_set_thread_replies")
+    return setSlackThreadReplies(db, binding, authority, args.mode as ChatThreadReplyMode | "default");
   // Mutations enter the durable executor; never fall through into arbitrary API execution.
   if (tool.risk !== "read")
     return executeSlackWrite(db, binding, name, args, invocationId, fetchImpl);

@@ -1,4 +1,5 @@
-import { slackMessageMeetsMentionRequirement } from "../slack/messages.js";
+import { slackMessageMeetsMentionRequirement, slackOrphanFollowUp } from "../slack/messages.js";
+import { slackThreadReplyNeedsMention } from "../slack/shared-threads.js";
 import { createTeamsDestinationAdmission } from "../microsoft-teams/destination-admission.js";
 import { createTelegramDestinationAdmission } from "../telegram/destination-admission.js";
 import { createPhotonDestinationAdmission } from "../imessage-photon/destination-admission.js";
@@ -82,6 +83,7 @@ export function createInboundAdmission(db: Db, options: InboundAdmissionOptions)
           setup: chatEndpoints.setup,
           allowDirectMessages: chatEndpoints.allowDirectMessages,
           requireAtMention: chatEndpoints.requireAtMention,
+          threadReplyMode: chatEndpoints.threadReplyMode,
           allowGroupChats: chatEndpoints.allowGroupChats,
           botUsername: chatEndpoints.botUsername,
         })
@@ -166,9 +168,25 @@ export function createInboundAdmission(db: Db, options: InboundAdmissionOptions)
       ) {
         destinationAccepting = await admitPhotonDestination({ endpoint, currentEndpoint, thread }, tx);
       }
-      const mentionRequired =
+      const threadReplyNeedsMention =
         endpoint.provider === "slack" &&
-        !slackMessageMeetsMentionRequirement(currentEndpoint, thread, trigger, message);
+        trigger !== "mention" &&
+        message.isMention !== true &&
+        !thread.isDM &&
+        slackOrphanFollowUp(thread.id, message.id) &&
+        (await slackThreadReplyNeedsMention(tx, {
+          endpointId: endpoint.id,
+          connectionReplyMode: currentEndpoint.threadReplyMode,
+          channelId: normalized.resource.providerResourceId,
+          conversationId: thread.channelId,
+          threadId: thread.id,
+          messageId: message.id,
+          senderId: normalized.principal.externalId,
+        }));
+      const mentionRequired =
+        threadReplyNeedsMention ||
+        (endpoint.provider === "slack" &&
+          !slackMessageMeetsMentionRequirement(currentEndpoint, thread, trigger, message));
       // GitHub sends the same comment to every installed App. Subscribed
       // conversations are a fallback for unaddressed replies, not permission
       // to wake every bot when the person addresses a different recipient.

@@ -354,6 +354,17 @@ describe("buildPaperclipTaskMarkdown", () => {
     }
   });
 
+  it("tells the agent when to stay quiet only in the matching Slack thread mode", () => {
+    const markdownFor = (slackThreadReplyMode: "agent_decides" | "every_reply" | null) => buildPaperclipTaskMarkdown({
+      issue: { id: "slack-thread", identifier: null, title: "Shared thread", workMode: "standard" },
+      externalChatProvider: "slack", slackThreadReplyMode,
+    });
+    expect(markdownFor("agent_decides")).toContain("decide if they are for you");
+    expect(markdownFor("every_reply")).not.toContain("decide if they are for you");
+    expect(markdownFor("every_reply")).toContain("slack_set_thread_replies");
+    expect(markdownFor(null)).not.toContain("slack_set_thread_replies");
+  });
+
   it.each([true, false])("teaches Slack account invitations with the saved command on fresh and resumed turns (native=%s)", (nativeRunner) => {
     for (const includeDescription of [true, false]) {
       const markdown = buildPaperclipTaskMarkdown({

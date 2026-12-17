@@ -43,6 +43,7 @@ import {
   assets,
   chatConversations,
   chatDeliveries,
+  chatEndpointResources,
   chatEndpoints,
   chatMessageLinks,
   companyMemberships,
@@ -119,6 +120,7 @@ import {
 import {
   extractSkillMentionIds,
   isUuidLike,
+  type ChatThreadReplyMode,
 } from "@paperclipai/shared";
 import { evaluateCodexCredentialReadiness } from "@paperclipai/adapter-codex-local/server";
 import { mergeExecutionEnv, readRoutineExecutionEnvironment } from "../execution-environment-bindings.js";
@@ -3069,6 +3071,7 @@ export function createHeartbeatRunPreparation(db: Db) {
         chatProvider: chatEndpoints.provider,
         // Select only the public command, never the rest of setup state.
         chatSlackCommand: sql<string | null>`case when ${chatEndpoints.provider} = 'slack' and ${chatEndpoints.status} in ('active', 'verifying') then ${chatEndpoints.setup}->>'command' end`,
+        chatThreadReplyMode: sql<ChatThreadReplyMode | null>`case when ${chatEndpoints.provider} = 'slack' and not ${chatConversations.isDirectMessage} then coalesce(${chatConversations.threadReplyMode}, ${chatEndpointResources.threadReplyMode}, ${chatEndpoints.threadReplyMode}) end`,
         externalConversationState: externalConversationStateSql(),
         conversationAgentId: issues.conversationAgentId,
         conversationUserId: issues.conversationUserId,
@@ -3111,6 +3114,10 @@ export function createHeartbeatRunPreparation(db: Db) {
       .leftJoin(chatEndpoints, and(
         eq(chatEndpoints.companyId, chatConversations.companyId),
         eq(chatEndpoints.id, chatConversations.endpointId),
+      ))
+      .leftJoin(chatEndpointResources, and(
+        eq(chatEndpointResources.companyId, chatConversations.companyId),
+        eq(chatEndpointResources.id, chatConversations.resourceId),
       ))
       .where(and(eq(issues.id, issueId), eq(issues.companyId, companyId)))
       .then((rows) => rows[0] ?? null);

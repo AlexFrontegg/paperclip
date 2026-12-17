@@ -15,6 +15,7 @@ import type {
   ChatPublicationSummary,
   ChatActivityItem,
   ChatFileTransferResolutionPrecondition,
+  ChatThreadReplyMode,
 } from "@paperclipai/shared";
 export type {
   ChatPublicationSummary,
@@ -36,6 +37,7 @@ export type ChatEndpointSetupAction =
   "configure" | "verify" | "pause" | "resume" | "reconnect" | "remove";
 
 export interface ChatEndpointResource {
+  threadReplyMode?: ChatThreadReplyMode | null;
   executionDefaults?: import("@paperclipai/shared").ChatExecutionDefaults | null;
   metadata?: Record<string, unknown>;
   id: string;
@@ -123,6 +125,7 @@ export interface ChatEndpoint {
   photonAllocation?: "dedicated" | "shared";
   allowDirectMessages?: boolean;
   requireAtMention?: boolean;
+  threadReplyMode?: ChatThreadReplyMode;
   allowGroupChats?: boolean;
   allowUnlinkedPeople: boolean;
   replyMode?: "subscribed" | "mention_each_reply" | null;
@@ -254,7 +257,7 @@ export const chatEndpointsApi = {
     ),
   updateResources: (
     endpointId: string,
-    resources: Array<{ id: string; enabled?: boolean; executionDefaults?: import("@paperclipai/shared").ChatExecutionDefaults | null }>,
+    resources: Array<{ id: string; enabled?: boolean; executionDefaults?: import("@paperclipai/shared").ChatExecutionDefaults | null; threadReplyMode?: ChatThreadReplyMode | null }>,
   ) =>
     api.put<ChatEndpointResource[]>(`/chat-endpoints/${endpointId}/resources`, {
       resources,

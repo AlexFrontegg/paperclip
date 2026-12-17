@@ -1,9 +1,28 @@
-import { slackAppConfigurationSchema } from "@paperclipai/shared";
+import { slackAppConfigurationSchema, type ChatThreadReplyMode } from "@paperclipai/shared";
 import { slackTaskUpdateGuidance } from "./task-update-guidance.js";
+
+function slackThreadReplyGuidance(mode: ChatThreadReplyMode): string[] {
+  return [
+    "",
+    "When to reply in this Slack channel thread:",
+    "Some messages in this thread may not have reached you. If the new message refers to a discussion that you do not have, read the thread with slack_thread before you answer.",
+    "When a person asks you to stop replying, to ignore this thread, or to answer only when tagged, call slack_set_thread_replies with mode mentions_only, then confirm in one short sentence. When a person asks you to join again, call it with mode every_reply, or agent_decides if they want you to answer only what is meant for you.",
+    "When a person asks you not to answer a message, call slack_skip_reply and end the turn.",
+    ...(mode === "agent_decides"
+      ? [
+          "You receive every reply in this thread, including messages that people write to each other. Read the new messages in the context of the whole thread and decide if they are for you. Answer when a message tags you, asks you for something, or continues your own exchange with that person. When people talk to each other, do not start work and do not comment: call slack_skip_reply and end the turn. If you are not sure and nobody tagged you, stay quiet.",
+        ]
+      : []),
+  ];
+}
 
 // Per-turn routing guidance, including resumed CLI sessions. This describes
 // existing capabilities; it never grants tools or overrides action policies.
-export function slackChatAgentGuidance(nativeRunner: boolean, savedCommand?: string | null): string[] {
+export function slackChatAgentGuidance(
+  nativeRunner: boolean,
+  savedCommand?: string | null,
+  threadReplyMode?: ChatThreadReplyMode | null,
+): string[] {
   const command = slackAppConfigurationSchema.shape.command.safeParse(savedCommand);
   return [
     "",
@@ -12,6 +31,7 @@ export function slackChatAgentGuidance(nativeRunner: boolean, savedCommand?: str
     "Paperclip delivers your final response to the originating Slack conversation. Use assigned Slack action tools for an explicitly requested post, edit, reaction, pin, bookmark, canvas, list, or channel operation. Do not post a second copy of your ordinary reply with slack_post_message.",
     "For a requested file in this conversation, follow the external-chat file-delivery contract below. slack_upload_file is for explicitly uploading an existing Paperclip attachment to another allowed destination. Neither queued nor uncertain means delivered; retain the original operation key and inspect its receipt instead of starting the write again.",
     "Use only the tools assigned to this run and honor their action policies. Missing tools or Slack permissions are a capability limitation; never ask for a bot token or use another bot to work around it.",
+    ...(threadReplyMode ? slackThreadReplyGuidance(threadReplyMode) : []),
     "",
     "Inviting people to talk to this Slack agent:",
     command.success

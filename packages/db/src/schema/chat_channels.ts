@@ -19,6 +19,7 @@ import type {
   ChatConcurrencyPolicy,
   ChatDeliveryState,
   ChatDeploymentMode,
+  ChatThreadReplyMode,
   ChatEndpointSetupState,
   ChatEndpointStatus,
   ChatEventKind,
@@ -71,6 +72,7 @@ export const chatEndpoints = pgTable(
       .notNull()
       .default(true),
     requireAtMention: boolean("require_at_mention").notNull().default(false),
+    threadReplyMode: text("thread_reply_mode").$type<ChatThreadReplyMode>().notNull().default("every_reply"),
     allowGroupChats: boolean("allow_group_chats").notNull().default(false),
     allowUnlinkedPeople: boolean("allow_unlinked_people")
       .notNull()
@@ -223,6 +225,7 @@ export const chatEndpointResources = pgTable(
       .default("available"),
     enabled: boolean("enabled").notNull().default(false),
     executionDefaults: jsonb("execution_defaults").$type<ChatExecutionDefaults>(),
+    threadReplyMode: text("thread_reply_mode").$type<ChatThreadReplyMode>(),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
       .notNull()
@@ -385,6 +388,7 @@ export const chatConversations = pgTable(
     isDirectMessage: boolean("is_direct_message").notNull().default(false),
     // Immutable initial task context, never refreshed from endpoint settings.
     communicationGuidance: text("communication_guidance"),
+    threadReplyMode: text("thread_reply_mode").$type<ChatThreadReplyMode>(),
     state: text("state").notNull().default("active"),
     lastActivityAt: timestamp("last_activity_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -491,6 +495,9 @@ export const chatDeliveries = pgTable(
       table.endpointId,
       table.deduplicationKey,
     ),
+    index("chat_deliveries_thread_message_idx")
+      .on(table.endpointId, sql`${table.providerEventId} collate "C"`)
+      .concurrently(),
     // Review checks find their delivery by the GitHub webhook delivery id.
     index("chat_deliveries_github_automatic_delivery_idx")
       .on(table.endpointId, sql`(${table.normalizedEvent}->'githubAutomatic'->'context'->>'deliveryId')`)
