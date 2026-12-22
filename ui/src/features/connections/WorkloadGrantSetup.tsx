@@ -50,6 +50,7 @@ export interface WorkloadGrantSetupProps {
   initialError?: string | null;
   onBack: () => void;
   onConnected: (result: ConnectToolAppResult) => void;
+  onBusyChange?: (busy: boolean) => void;
   /** Shown above the footer, such as who gets access to the connection. */
   beforeFooter?: React.ReactNode;
 }
@@ -65,6 +66,7 @@ export function WorkloadGrantSetup({
   initialError = null,
   onBack,
   onConnected,
+  onBusyChange,
   beforeFooter,
 }: WorkloadGrantSetupProps) {
   const [authorizationServer, setAuthorizationServer] = useState("");
@@ -87,6 +89,10 @@ export function WorkloadGrantSetup({
     });
     return () => { cancelled = true; };
   }, [client, initialStatus, storageKey]);
+
+  useEffect(() => {
+    onBusyChange?.(busy !== null);
+  }, [busy, onBusyChange]);
 
   async function createDraft() {
     setBusy("creating");
