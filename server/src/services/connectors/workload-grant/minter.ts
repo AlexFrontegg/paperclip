@@ -79,6 +79,11 @@ function readHttpsUrl(value: unknown): string | null {
   }
 }
 
+/** A refusal of one subject. Whether the whole connection is refused is for the health check, which signs in as the connection. */
+export function isWorkloadGrantCallerRefusal(error: WorkloadGrantError): boolean {
+  return error.code === "workload_grant_not_trusted" || error.code === "workload_grant_refused";
+}
+
 /** Where setup records a connection's workload grant settings; its presence marks the connection. */
 export const WORKLOAD_GRANT_CONFIG_KEY = "workloadGrant";
 
@@ -119,7 +124,7 @@ function errorForOAuthResponse(status: number, oauthError: string | undefined): 
   if (oauthError === "invalid_grant") {
     return new WorkloadGrantError(
       "workload_grant_not_trusted", 403,
-      "The authorization server did not accept this company's workload identity. Register the Paperclip issuer there, then try again.",
+      "The authorization server did not accept this workload identity. Check that it trusts the Paperclip issuer and allows this workload, then try again.",
       "error", oauthError,
     );
   }

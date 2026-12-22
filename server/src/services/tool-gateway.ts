@@ -9,6 +9,7 @@ import {
 import { workloadIdentityService } from "./workload-identity.js";
 import {
   WorkloadGrantError,
+  isWorkloadGrantCallerRefusal,
   isWorkloadGrantConnection,
   sharedWorkloadGrantMinter,
   workloadGrantSettings,
@@ -5142,7 +5143,8 @@ export function createToolGatewayService(
     } catch (error) {
       const details = { connectionId: connection.id, grantId: grant.id };
       if (error instanceof WorkloadGrantError) {
-        await markRemoteConnectionHealth(connection, error.health, error.message);
+        // Unhealthy connections are hidden from every agent, so one agent's refusal must not mark this one.
+        if (!isWorkloadGrantCallerRefusal(error)) await markRemoteConnectionHealth(connection, error.health, error.message);
         throw new ToolGatewayHttpError(error.status, error.message, error.code, details);
       }
       if (error instanceof HttpError) {
@@ -6593,7 +6595,8 @@ export function createToolGatewayService(
     }
     const body = await readBoundedRemoteResponse(response, undefined, input.maxResponseBytes);
     if (!response.ok) {
-      if (input.markHealth !== false) await markRemoteConnectionHealth(
+      const callerRefused = isWorkloadGrantConnection(input.connection) && (response.status === 401 || response.status === 403);
+      if (input.markHealth !== false && !callerRefused) await markRemoteConnectionHealth(
         input.connection,
         "error",
         `Remote MCP server failed ${input.method}.`,
@@ -8496,8 +8499,10 @@ export function createToolGatewayService(
     // One service's call failure is not evidence that every Google endpoint is
     // unhealthy. The invocation still records/returns its error; catalog refresh
     // handles service availability, and grant checks remain authoritative.
+    // A workload grant token belongs to one agent, so its refusal says nothing about the others.
+    const failureIsCallerScoped = Boolean(workspaceTarget) || isWorkloadGrantConnection(connection);
     const markCallHealth = (status: Parameters<typeof markRemoteConnectionHealth>[1], message: string) =>
-      workspaceTarget && status !== "ok" ? Promise.resolve() : markRemoteConnectionHealth(connection, status, message);
+      failureIsCallerScoped && status !== "ok" ? Promise.resolve() : markRemoteConnectionHealth(connection, status, message);
     if (connection.config.sourceTemplateKey === "google-workspace"
       && (!workspaceTarget || !isGoogleWorkspaceToolGranted(entry.toolName, googleWorkspaceGrantedScopes(grant)))) {
       throw new ToolGatewayHttpError(403, "This Google action needs a permission you have not granted. Reconnect Google Workspace to change access.", "oauth_insufficient_scope");

@@ -20,10 +20,11 @@ off hides setup only; existing connections keep running.
   protected-resource metadata or `WWW-Authenticate` challenge, or the admin
   enters the authorization server's address.
 - The authorization server publishes RFC 8414 or OIDC metadata with a
-  `token_endpoint`. When it lists `grant_types_supported` or
-  `authorization_grant_profiles_supported`, one of them must include
-  `urn:ietf:params:oauth:grant-type:jwt-bearer` or
-  `urn:ietf:params:oauth:grant-profile:wag`.
+  `token_endpoint`. It does not have to list the grant: some servers list it
+  only after the issuer is registered. Setup shows a note when neither
+  `urn:ietf:params:oauth:grant-type:jwt-bearer` nor
+  `urn:ietf:params:oauth:grant-profile:wag` is listed, and Test connection
+  decides.
 - Organization (shared) connections only. A personal connection signs in as
   its person.
 
@@ -41,7 +42,8 @@ off hides setup only; existing connections keep running.
 3. Click **Test connection**. Paperclip exchanges a grant for the connection
    itself, lists the server's tools with the token, and turns the connection on.
    A refused test leaves the draft, so the admin can fix the authorization
-   server and test again.
+   server and test again. **Start over** begins a new draft, for example with a
+   different authorization server; the old draft stays in Apps until removed.
 
 API: `POST /api/companies/{companyId}/tools/workload-grant`,
 `GET /api/tool-connections/{connectionId}/workload-grant`,
@@ -85,12 +87,15 @@ subject, audience and expiry. The grant itself is never stored or logged.
   listing tools retries once, because neither has side effects.
 - Authorization server refusals are shown in plain words. The server's own error
   text is not shown:
-  - `invalid_grant` becomes `workload_grant_not_trusted` ("Register the
-    Paperclip issuer there").
+  - `invalid_grant` becomes `workload_grant_not_trusted`. Servers use it both
+    for an issuer they do not trust and for an agent they do not allow.
   - `invalid_target`, `invalid_scope` and `unauthorized_client` become
     `workload_grant_refused`.
   - `unsupported_grant_type` becomes `workload_grant_unsupported`.
   - Other failures become `workload_grant_unavailable`.
+- A refusal of one agent, by either server, does not change the connection's
+  health, so other agents keep their tools. The health check signs in as the
+  connection and reports a refusal of the whole connection.
 - If the instance's public address changes after setup, signing stops with
   `workload_identity_issuer_changed`. Set the connection up again so the
   authorization server trusts the new issuer.

@@ -121,6 +121,12 @@ export function WorkloadGrantSetup({
     }
   }
 
+  function startOver() {
+    writeDraftId(storageKey, null);
+    setStatus(null);
+    setError(null);
+  }
+
   const host = (() => {
     try { return new URL(link).host; } catch { return link; }
   })();
@@ -153,7 +159,7 @@ export function WorkloadGrantSetup({
         <div className="space-y-4">
           {status.issuerChanged ? (
             <InlineBanner tone="warning" title="This instance’s address changed">
-              The issuer below no longer matches this Paperclip instance. Go back and set up workload identity again.
+              The issuer below no longer matches this Paperclip instance. Start over to set up workload identity with the new address.
             </InlineBanner>
           ) : null}
           <p className="text-sm text-foreground">
@@ -179,7 +185,10 @@ export function WorkloadGrantSetup({
       {beforeFooter}
 
       <div className="flex items-center justify-between pt-3">
-        <Button variant="ghost" onClick={onBack} disabled={busy !== null}>Back</Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" onClick={onBack} disabled={busy !== null}>Back</Button>
+          {status ? <Button variant="ghost" onClick={startOver} disabled={busy !== null}>Start over</Button> : null}
+        </div>
         {!status ? (
           <Button onClick={() => void createDraft()} disabled={busy !== null || restoring}>
             {busy === "creating" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

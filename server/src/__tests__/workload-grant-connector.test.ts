@@ -52,10 +52,11 @@ describe("workload identity sign-in for remote MCP servers", () => {
   }
 
   /** An MCP server behind an authorization server that enforces the draft's grant checks. */
-  function harness(options: { asMetadata?: Record<string, unknown>; trusted?: () => string | null } = {}) {
+  function harness(options: { asMetadata?: Record<string, unknown>; trusted?: () => string | null; refusedSubject?: () => string | null } = {}) {
     const issued: Array<{ subject: string; claims: Record<string, unknown> }> = [];
     const usedJti = new Set<string>();
     const rejected = new Set<string>();
+    const forbidden = new Set<string>();
     const mcpRequests: { method: string; authorization: string | null }[] = [];
     const tokenError = (error: string) => Response.json({ error, error_description: "internal detail" }, { status: 400 });
 
@@ -75,6 +76,7 @@ describe("workload identity sign-in for remote MCP servers", () => {
       const lifetime = Number(claims.exp) - Number(claims.iat);
       if (!signedBy || claims.aud !== AS_ISSUER || lifetime > 60 || usedJti.has(String(claims.jti))) return tokenError("invalid_grant");
       if (body.get("resource") !== MCP_URL || body.has("scope")) return tokenError("invalid_target");
+      if (claims.sub === options.refusedSubject?.()) return tokenError("invalid_grant");
       usedJti.add(String(claims.jti));
       issued.push({ subject: String(claims.sub), claims });
       return Response.json({ access_token: `wag-${issued.length}-${claims.sub}`, token_type: "Bearer", expires_in: 900 });
@@ -104,6 +106,7 @@ describe("workload identity sign-in for remote MCP servers", () => {
           headers: { "WWW-Authenticate": `Bearer resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/mcp"` },
         });
       }
+      if (forbidden.has(authorization)) return new Response(null, { status: 403 });
       if (body.method === "initialize") return Response.json({ id: body.id, jsonrpc: "2.0", result: { protocolVersion: "2025-06-18", capabilities: {} } });
       if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
       if (body.method === "tools/list") return Response.json({ id: body.id, jsonrpc: "2.0", result: { tools: [tool("search_docs")] } });
@@ -124,7 +127,7 @@ describe("workload identity sign-in for remote MCP servers", () => {
     app.use("/api", toolAccessRoutes(db, { paperclipCloudConnector: null, ...common }));
     app.use(errorHandler);
     return {
-      app, issued, rejected, mcpRequests,
+      app, issued, rejected, forbidden, mcpRequests,
       service: toolAccessService(db, common),
       gateway: createToolGatewayService(db, { ...common, toolActionSigningSecret: "fixture-signing-key" }),
     };
@@ -142,7 +145,7 @@ describe("workload identity sign-in for remote MCP servers", () => {
   it("sets up a server, then mints one token per agent at call time without storing any", async () => {
     await instanceSettingsService(db).updateExperimental({ enableWorkloadAuthorizationGrant: true });
     const { org, agent } = await company();
-    const { app, issued, rejected, mcpRequests, service, gateway } = harness();
+    const { app, issued, rejected, forbidden, mcpRequests, service, gateway } = harness();
     const issuer = `https://acme.paperclip.app/oidc/companies/${org.id}`;
 
     const created = await request(app).post(`/api/companies/${org.id}/tools/workload-grant`).send({ link: MCP_URL });
@@ -200,7 +203,7 @@ describe("workload identity sign-in for remote MCP servers", () => {
     const connectionId = created.body.connectionId as string;
     const refused = await request(app).post(`/api/tool-connections/${connectionId}/workload-grant/test`).send({});
     expect(refused.status).toBe(403);
-    expect(refused.body.error).toContain("Register the Paperclip issuer");
+    expect(refused.body.error).toContain("trusts the Paperclip issuer and allows this workload");
     expect(JSON.stringify(refused.body)).not.toContain("internal detail");
     const [draft] = await db.select().from(toolConnections).where(eq(toolConnections.id, connectionId));
     expect(draft).toMatchObject({ status: "draft", enabled: false });
@@ -250,6 +253,36 @@ describe("workload identity sign-in for remote MCP servers", () => {
     const moved = await gateway.executeTestCall({ companyId: org.id, connectionId, agentId: agent.id, userId: actor.actorId, toolName: "search_docs", parameters: {} });
     expect(moved).toMatchObject({ error: { reasonCode: "workload_grant_settings_invalid" } });
     expect(issued.length).toBe(grantsBefore);
+  });
+
+  it("keeps the connection working for other agents when one agent is refused", async () => {
+    await instanceSettingsService(db).updateExperimental({ enableWorkloadAuthorizationGrant: true });
+    const { org, agent: revokedAgent } = await company();
+    const [otherAgent] = await db.insert(agents).values({ companyId: org.id, name: "Support agent", role: "engineer", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+    let refusedSubject: string | null = null;
+    const { app, service, gateway, forbidden, mcpRequests } = harness({ refusedSubject: () => refusedSubject });
+    const created = await request(app).post(`/api/companies/${org.id}/tools/workload-grant`).send({ link: MCP_URL }).expect(201);
+    const connectionId = created.body.connectionId as string;
+    const tested = await request(app).post(`/api/tool-connections/${connectionId}/workload-grant/test`).send({}).expect(200);
+    await service.finishGalleryAppConnection(org.id, connectionId, {
+      enabledCatalogEntryIds: tested.body.catalog.map((entry: { id: string }) => entry.id), askFirstCatalogEntryIds: [], access: "all_agents",
+    }, actor);
+    const call = (agentId: string) => gateway.executeTestCall({ companyId: org.id, connectionId, agentId, userId: actor.actorId, toolName: "search_docs", parameters: {} });
+    const expectOtherAgentWorks = async () => {
+      const [connection] = await db.select().from(toolConnections).where(eq(toolConnections.id, connectionId));
+      expect(connection!.healthStatus).toBe("ok");
+      expect(await call(otherAgent!.id)).toMatchObject({ decision: "allowed", result: { data: { isError: false } } });
+    };
+
+    refusedSubject = `agent:${revokedAgent.id}`;
+    expect(await call(revokedAgent.id)).toMatchObject({ error: { reasonCode: "workload_grant_not_trusted" } });
+    await expectOtherAgentWorks();
+
+    refusedSubject = null;
+    expect(await call(revokedAgent.id)).toMatchObject({ result: { data: { isError: false } } });
+    forbidden.add(mcpRequests.at(-1)!.authorization!);
+    expect(await call(revokedAgent.id)).toHaveProperty("error");
+    await expectOtherAgentWorks();
   });
 
   it("never signs for another company's agent", async () => {

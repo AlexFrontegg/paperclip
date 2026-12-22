@@ -19,7 +19,7 @@ const status: WorkloadGrantStatus = {
   connectionSubject: "connection:connection-1",
 };
 
-const NOT_TRUSTED = "The authorization server did not accept this company's workload identity. Register the Paperclip issuer there, then try again.";
+const NOT_TRUSTED = "The authorization server did not accept this workload identity. Check that it trusts the Paperclip issuer and allows this workload, then try again.";
 
 /** In memory: the first test fails as if the issuer were not registered yet; the next one succeeds. */
 function fakeClient(): WorkloadGrantClient {

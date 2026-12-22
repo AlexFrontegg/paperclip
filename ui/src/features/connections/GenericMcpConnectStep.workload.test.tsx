@@ -105,4 +105,25 @@ describe("Workload identity in the custom server step", () => {
     expect(client.test).toHaveBeenCalledWith("connection-1");
     expect(onConnected).toHaveBeenCalledWith(connected);
   });
+
+  it("starts over from a saved draft that can no longer be used", async () => {
+    const link = "https://mcp.example/mcp";
+    const draftKey = `paperclip.workload-grant-draft.v1:company-1:new:${link}`;
+    sessionStorage.setItem(draftKey, "connection-1");
+    const client: WorkloadGrantClient = {
+      create: vi.fn(async () => ({ connectionId: "connection-2", connection: {} as never, workloadGrant: { ...status, connectionId: "connection-2" } })),
+      test: vi.fn(),
+      status: vi.fn(async () => ({ ...status, issuerChanged: true })),
+    };
+    await act(async () => {
+      root.render(<WorkloadGrantSetup companyId="company-1" link={link} client={client} onBack={() => undefined} onConnected={() => undefined} />);
+    });
+    expect(button("Test connection")!.disabled).toBe(true);
+    await act(async () => { button("Start over")!.click(); });
+    expect(sessionStorage.getItem(draftKey)).toBeNull();
+    expect(container.querySelector("#workload-grant-authorization-server")).not.toBeNull();
+    await act(async () => { button("Continue")!.click(); });
+    expect(sessionStorage.getItem(draftKey)).toBe("connection-2");
+    expect(button("Test connection")!.disabled).toBe(false);
+  });
 });
