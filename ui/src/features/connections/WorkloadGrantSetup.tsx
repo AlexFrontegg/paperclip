@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type {
   ConnectToolAppResult,
@@ -92,7 +92,14 @@ export function WorkloadGrantSetup({
 
   useEffect(() => {
     onBusyChange?.(busy !== null);
+    return () => onBusyChange?.(false);
   }, [busy, onBusyChange]);
+
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   async function createDraft() {
     setBusy("creating");
@@ -119,7 +126,7 @@ export function WorkloadGrantSetup({
     try {
       const result = await client.test(connectionId);
       writeDraftId(storageKey, null);
-      onConnected(result);
+      if (mounted.current) onConnected(result);
     } catch (caught) {
       setError(describeError(caught).body);
     } finally {
